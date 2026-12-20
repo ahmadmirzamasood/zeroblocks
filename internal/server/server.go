@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"path"
 	"strings"
@@ -12,22 +13,30 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/config"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 )
 
 // Options configures the HTTP server.
 type Options struct {
-	Config  config.Config
-	AdminFS fs.FS
-	Logger  *slog.Logger
+	Config   config.Config
+	AdminFS  fs.FS
+	Logger   *slog.Logger
+	Auth     *auth.Service
+	Settings *settings.Service
 }
 
-// Server wraps the HTTP router and dependencies.
+// Server wraps the HTTP router and domain service dependencies.
 type Server struct {
-	cfg     config.Config
-	router  chi.Router
-	adminFS fs.FS
-	logger  *slog.Logger
+	cfg            config.Config
+	router         chi.Router
+	adminFS        fs.FS
+	logger         *slog.Logger
+	auth           *auth.Service
+	settings       *settings.Service
+	trustedProxies []*net.IPNet
+	corsOrigins    map[string]bool
 }
 
 type healthResponse struct {
@@ -60,11 +69,20 @@ func New(opts Options) (*Server, error) {
 		distFS = sub
 	}
 
+	corsMap := make(map[string]bool, len(opts.Config.CORSOrigins))
+	for _, origin := range opts.Config.CORSOrigins {
+		corsMap[strings.TrimRight(origin, "/")] = true
+	}
+
 	s := &Server{
-		cfg:     opts.Config,
-		router:  chi.NewRouter(),
-		adminFS: distFS,
-		logger:  logger,
+		cfg:            opts.Config,
+		router:         chi.NewRouter(),
+		adminFS:        distFS,
+		logger:         logger,
+		auth:           opts.Auth,
+		settings:       opts.Settings,
+		trustedProxies: auth.ParseTrustedProxies(opts.Config.TrustedProxies),
+		corsOrigins:    corsMap,
 	}
 
 	s.registerMiddleware()
@@ -81,12 +99,63 @@ func (s *Server) Handler() http.Handler {
 func (s *Server) registerMiddleware() {
 	s.router.Use(middleware.RequestID)
 	s.router.Use(middleware.Recoverer)
-	s.router.Use(securityHeaders)
+	s.router.Use(s.securityHeaders)
+	s.router.Use(s.corsMiddleware)
 }
 
 func (s *Server) registerRoutes() {
 	s.router.Route("/api", func(r chi.Router) {
+		if s.auth != nil {
+			r.Use(s.auth.AuthenticateMiddleware)
+		}
+
 		r.Get("/health", s.handleHealth)
+
+		if s.auth != nil {
+			r.Get("/setup/status", s.handleSetupStatus)
+			r.Post("/setup", s.handleSetupComplete)
+			r.Post("/auth/login", s.handleLogin)
+
+			r.Group(func(pr chi.Router) {
+				pr.Use(auth.RequireCSRFMiddleware)
+				pr.Post("/auth/logout", s.handleLogout)
+			})
+
+			r.Group(func(pr chi.Router) {
+				pr.Use(auth.RequireAuthMiddleware)
+				pr.Use(auth.RequireCSRFMiddleware)
+
+				pr.Get("/auth/me", s.handleMe)
+
+				pr.Route("/profile", func(ur chi.Router) {
+					ur.Put("/", s.handleUpdateProfile)
+					ur.Post("/password", s.handleChangePassword)
+					ur.Post("/totp/setup", s.handleBeginTOTP)
+					ur.Post("/totp/confirm", s.handleConfirmTOTP)
+					ur.Post("/totp/disable", s.handleDisableTOTP)
+					ur.Get("/sessions", s.handleListSessions)
+					ur.Delete("/sessions/{id}", s.handleRevokeSession)
+					ur.Get("/tokens", s.handleListAPITokens)
+					ur.Post("/tokens", s.handleCreateAPIToken)
+					ur.Delete("/tokens/{id}", s.handleRevokeAPIToken)
+				})
+
+				pr.Route("/admin", func(ar chi.Router) {
+					ar.Use(auth.RequireRoleMiddleware(auth.RoleAdmin))
+
+					ar.Get("/users", s.handleListUsers)
+					ar.Post("/users", s.handleCreateUser)
+					ar.Patch("/users/{id}/role", s.handleUpdateUserRole)
+					ar.Delete("/users/{id}", s.handleDeleteUser)
+
+					if s.settings != nil {
+						ar.Get("/settings", s.handleGetSettings)
+						ar.Put("/settings/{group}", s.handleUpdateSettings)
+					}
+				})
+			})
+		}
+
 		r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 			writeError(w, http.StatusNotFound, "not_found", "endpoint not found")
 		})
@@ -147,12 +216,33 @@ func (s *Server) adminHandler() http.Handler {
 	})
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'")
+		if r.TLS != nil || s.cfg.SecureCookies {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		origin := strings.TrimRight(strings.TrimSpace(r.Header.Get("Origin")), "/")
+		if origin != "" && s.corsOrigins[origin] {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Vary", "Origin")
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-CSRF-Token")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+			if r.Method == http.MethodOptions {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
 }

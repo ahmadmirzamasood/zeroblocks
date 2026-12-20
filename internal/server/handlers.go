@@ -1,0 +1,345 @@
+package server
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
+)
+
+const maxJSONBodyBytes = 1 << 20 // 1 MiB
+
+func (s *Server) clientIP(r *http.Request) string {
+	return auth.ClientIP(r, s.trustedProxies)
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_json", "request body must be valid JSON")
+		return false
+	}
+	return true
+}
+
+func (s *Server) handleDomainError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, auth.ErrSetupLocked):
+		writeError(w, http.StatusForbidden, "setup_locked", "initial setup has already been completed")
+	case errors.Is(err, auth.ErrRateLimited):
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many attempts, please try again later")
+	case errors.Is(err, auth.ErrTOTPRequired):
+		writeError(w, http.StatusUnauthorized, "totp_required", "two-factor authentication code required")
+	case errors.Is(err, auth.ErrInvalidTOTP):
+		writeError(w, http.StatusUnauthorized, "invalid_totp", "invalid two-factor authentication code")
+	case errors.Is(err, auth.ErrInvalidCredentials):
+		writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid username/email or password")
+	case errors.Is(err, auth.ErrUnauthorized):
+		writeError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+	case errors.Is(err, auth.ErrForbidden):
+		writeError(w, http.StatusForbidden, "forbidden", "insufficient permissions")
+	case errors.Is(err, auth.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not_found", "resource not found")
+	case errors.Is(err, auth.ErrConflict):
+		writeError(w, http.StatusConflict, "conflict", "a record with those unique details already exists")
+	case errors.Is(err, auth.ErrValidation):
+		writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+	default:
+		s.logger.Error("request failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal_error", "an unexpected error occurred")
+	}
+}
+
+func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
+	needs, err := s.auth.NeedsSetup(r.Context())
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	resp := map[string]any{
+		"needs_setup":  needs,
+		"site_title":   "ZeroBlocks",
+		"site_tagline": "",
+		"site_url":     "",
+	}
+	if s.settings != nil {
+		if info, infoErr := s.settings.GetPublicSiteInfo(r.Context()); infoErr == nil {
+			resp["site_title"] = info.SiteTitle
+			resp["site_tagline"] = info.SiteTagline
+			resp["site_url"] = info.SiteURL
+		}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
+	var input auth.SetupInput
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	res, err := s.auth.CompleteSetup(r.Context(), input, s.clientIP(r), r.UserAgent())
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	auth.SetSessionCookies(w, r, res.SessionToken, res.CSRFToken, s.auth.SessionTTL(), s.auth.SecureCookies())
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"user":       res.User,
+		"csrf_token": res.CSRFToken,
+	})
+}
+
+func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+	var input auth.LoginInput
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	res, err := s.auth.Login(r.Context(), input, s.clientIP(r), r.UserAgent())
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	auth.SetSessionCookies(w, r, res.SessionToken, res.CSRFToken, s.auth.SessionTTL(), s.auth.SecureCookies())
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":       res.User,
+		"csrf_token": res.CSRFToken,
+	})
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(auth.SessionCookieName); err == nil && c.Value != "" {
+		_ = s.auth.Logout(r.Context(), c.Value, s.clientIP(r))
+	}
+	auth.ClearSessionCookies(w, r, s.auth.SecureCookies())
+	writeJSON(w, http.StatusOK, map[string]string{"status": "signed_out"})
+}
+
+func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
+	p, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":        p.User,
+		"csrf_token":  p.CSRFToken,
+		"auth_method": p.AuthMethod,
+	})
+}
+
+func (s *Server) handleUpdateProfile(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	var input auth.UpdateProfileInput
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	user, err := s.auth.UpdateProfile(r.Context(), p, input)
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": user})
+}
+
+func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	var input struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	if err := s.auth.ChangePassword(r.Context(), p, input.CurrentPassword, input.NewPassword, s.clientIP(r)); err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "password_updated"})
+}
+
+func (s *Server) handleBeginTOTP(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	issuer := "ZeroBlocks"
+	if s.settings != nil {
+		if info, err := s.settings.GetPublicSiteInfo(r.Context()); err == nil && info.SiteTitle != "" {
+			issuer = info.SiteTitle
+		}
+	}
+	res, err := s.auth.BeginTOTPSetup(r.Context(), p, issuer)
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleConfirmTOTP(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	var input struct {
+		Code string `json:"code"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	if err := s.auth.ConfirmTOTPSetup(r.Context(), p, input.Code, s.clientIP(r)); err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "totp_enabled"})
+}
+
+func (s *Server) handleDisableTOTP(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	var input struct {
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	if err := s.auth.DisableTOTP(r.Context(), p, input.Password, s.clientIP(r)); err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "totp_disabled"})
+}
+
+func (s *Server) handleListSessions(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	sessions, err := s.auth.ListSessions(r.Context(), p)
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": sessions})
+}
+
+func (s *Server) handleRevokeSession(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	sessionID := chi.URLParam(r, "id")
+	if err := s.auth.RevokeSession(r.Context(), p, sessionID, s.clientIP(r)); err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "revoked"})
+}
+
+func (s *Server) handleListAPITokens(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	tokens, err := s.auth.ListAPITokens(r.Context(), p)
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tokens": tokens})
+}
+
+func (s *Server) handleCreateAPIToken(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	var input struct {
+		Name   string   `json:"name"`
+		Scopes []string `json:"scopes"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	res, err := s.auth.CreateAPIToken(r.Context(), p, input.Name, input.Scopes, s.clientIP(r))
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, res)
+}
+
+func (s *Server) handleRevokeAPIToken(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	tokenID := chi.URLParam(r, "id")
+	if err := s.auth.RevokeAPIToken(r.Context(), p, tokenID, s.clientIP(r)); err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "revoked"})
+}
+
+func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	users, err := s.auth.ListUsers(r.Context(), p)
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": users})
+}
+
+func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	var input auth.CreateUserInput
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	user, err := s.auth.CreateUser(r.Context(), p, input, s.clientIP(r))
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"user": user})
+}
+
+func (s *Server) handleUpdateUserRole(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	targetID := chi.URLParam(r, "id")
+	var input struct {
+		Role string `json:"role"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	user, err := s.auth.UpdateUserRole(r.Context(), p, targetID, input.Role, s.clientIP(r))
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"user": user})
+}
+
+func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	targetID := chi.URLParam(r, "id")
+	if err := s.auth.DeleteUser(r.Context(), p, targetID, s.clientIP(r)); err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	all, err := s.settings.GetAll(r.Context(), p)
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"settings": all})
+}
+
+func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	group := chi.URLParam(r, "group")
+	var values map[string]any
+	if !decodeJSON(w, r, &values) {
+		return
+	}
+	updated, err := s.settings.UpdateGroup(r.Context(), p, group, values, s.clientIP(r))
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"group":    group,
+		"settings": updated,
+	})
+}

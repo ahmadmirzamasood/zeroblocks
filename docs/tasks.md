@@ -16,12 +16,12 @@ Track implementation progress phase by phase. Complete each phase on focused fea
 - [x] Implement `GET /api/health` returning `{status, version}` and verify `make test` and `make build`.
 
 ## Phase 1: Config, Database, Setup Wizard, Auth & Admin Shell
-- [ ] Implement `internal/config` (env vars, CLI flags: `--port`, `--data-dir`, `--database-url`).
-- [ ] Implement `internal/db` with SQLite WAL (`modernc.org/sqlite`, `foreign_keys=ON`, `busy_timeout=5000`), PostgreSQL interface (`pgx/v5`), and embedded migrations (`users`, `sessions`, `api_tokens`, `settings`, `audit_logs`).
-- [ ] Implement `internal/auth`: `argon2id` hashing, SHA-256 hashed DB sessions, `HttpOnly`/`SameSite=Lax` cookies, CSRF middleware, login rate limiting, 5-role RBAC middleware, TOTP 2FA, and hashed API token CRUD.
-- [ ] Implement `/setup` API + React wizard (permanently locked once any user exists).
-- [ ] Build React Admin shell: collapsible sidebar, top quick-action bar (`+ New`, `Visit Site`, `Cmd+K`, profile menu), Login page, User Profile page (bio, password, active sessions, API tokens), Users management (admin), and tabbed Settings UI.
-- [ ] Add unit & integration tests covering setup lockout, auth cookies, CSRF rejection, RBAC enforcement, and rate limiting.
+- [x] Implement `internal/config` (env vars, CLI flags: `--port`, `--data-dir`, `--database-url`).
+- [x] Implement `internal/db` with SQLite WAL (`modernc.org/sqlite`, `foreign_keys=ON`, `busy_timeout=5000`), PostgreSQL interface (`pgx/v5`), and embedded migrations (`users`, `sessions`, `api_tokens`, `settings`, `audit_logs`).
+- [x] Implement `internal/auth`: `argon2id` hashing, SHA-256 hashed DB sessions, `HttpOnly`/`SameSite=Lax` cookies, CSRF middleware, login rate limiting, 5-role RBAC middleware, TOTP 2FA, and hashed API token CRUD.
+- [x] Implement `/setup` API + React wizard (permanently locked once any user exists).
+- [x] Build React Admin shell: collapsible sidebar, top quick-action bar (`+ New`, `Visit Site`, `Cmd+K`, profile menu), Login page, User Profile page (bio, password, active sessions, API tokens), Users management (admin), and tabbed Settings UI.
+- [x] Add unit & integration tests covering setup lockout, auth cookies, CSRF rejection, RBAC enforcement, and rate limiting.
 
 ## Phase 2: Content Engine & Media Library
 - [ ] Add migrations for `contents`, `content_revisions`, `terms`, `content_terms`, `menus`, `media`, and `redirects`.

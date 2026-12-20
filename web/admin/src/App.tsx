@@ -1,77 +1,223 @@
-import { useEffect, useState } from 'react';
-import { getHealth, type HealthResponse } from './lib/api';
+import { useCallback, useEffect, useState } from 'react';
+import { AdminLayout } from './components/AdminLayout';
+import {
+  getMe,
+  getSetupStatus,
+  logout,
+  type AuthResponse,
+  type UserView,
+} from './lib/api';
+import { DashboardPage } from './pages/DashboardPage';
+import { LoginPage } from './pages/LoginPage';
+import { ProfilePage } from './pages/ProfilePage';
+import { SettingsPage } from './pages/SettingsPage';
+import { SetupWizardPage } from './pages/SetupWizardPage';
+import { UsersPage } from './pages/UsersPage';
 
-type HealthState =
-  | { kind: 'loading' }
-  | { kind: 'ready'; data: HealthResponse }
-  | { kind: 'error'; message: string };
+type BootState = 'loading' | 'setup' | 'unauthenticated' | 'authenticated';
+
+function normalizePath(pathname: string): string {
+  if (!pathname || pathname === '/admin' || pathname === '/admin/') {
+    return '/';
+  }
+  return pathname.startsWith('/admin/')
+    ? pathname.slice('/admin'.length)
+    : pathname;
+}
 
 export function App() {
-  const [health, setHealth] = useState<HealthState>({ kind: 'loading' });
+  const [bootState, setBootState] = useState<BootState>('loading');
+  const [user, setUser] = useState<UserView | null>(null);
+  const [siteTitle, setSiteTitle] = useState('ZeroBlocks');
+  const [siteURL, setSiteURL] = useState('');
+  const [currentPath, setCurrentPath] = useState(() =>
+    normalizePath(window.location.pathname),
+  );
+
+  const navigate = useCallback((path: string, replace = false) => {
+    const next = normalizePath(path);
+    if (replace) {
+      window.history.replaceState(null, '', next);
+    } else if (window.location.pathname !== next) {
+      window.history.pushState(null, '', next);
+    }
+    setCurrentPath(next);
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setCurrentPath(normalizePath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
-    getHealth(controller.signal)
-      .then((data) => setHealth({ kind: 'ready', data }))
-      .catch((err: unknown) => {
-        if (controller.signal.aborted) {
+
+    async function bootstrap() {
+      try {
+        const status = await getSetupStatus(controller.signal);
+        setSiteTitle(status.site_title || 'ZeroBlocks');
+        setSiteURL(status.site_url || '');
+
+        if (status.needs_setup) {
+          setBootState('setup');
+          navigate('/setup', true);
           return;
         }
-        const message = err instanceof Error ? err.message : 'Unable to reach API';
-        setHealth({ kind: 'error', message });
-      });
 
+        try {
+          const me = await getMe(controller.signal);
+          setUser(me.user);
+          setBootState('authenticated');
+          const p = normalizePath(window.location.pathname);
+          if (p === '/setup' || p === '/login') {
+            navigate('/', true);
+          }
+        } catch {
+          setBootState('unauthenticated');
+          navigate('/login', true);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setBootState('unauthenticated');
+        }
+      }
+    }
+
+    void bootstrap();
     return () => controller.abort();
-  }, []);
+  }, [navigate]);
+
+  function handleAuthSuccess(auth: AuthResponse) {
+    setUser(auth.user);
+    setBootState('authenticated');
+    navigate('/', true);
+  }
+
+  function handleSetupComplete(
+    auth: AuthResponse,
+    nextTitle: string,
+    nextURL: string,
+  ) {
+    setSiteTitle(nextTitle);
+    setSiteURL(nextURL);
+    setUser(auth.user);
+    setBootState('authenticated');
+    navigate('/', true);
+  }
+
+  async function handleLogout() {
+    try {
+      await logout();
+    } finally {
+      setUser(null);
+      setBootState('unauthenticated');
+      navigate('/login', true);
+    }
+  }
+
+  if (bootState === 'loading') {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
+        Loading ZeroBlocks...
+      </main>
+    );
+  }
+
+  if (bootState === 'setup') {
+    return <SetupWizardPage onComplete={handleSetupComplete} />;
+  }
+
+  if (bootState === 'unauthenticated' || !user) {
+    return <LoginPage siteTitle={siteTitle} onSuccess={handleAuthSuccess} />;
+  }
+
+  function renderPage() {
+    if (!user) return null;
+
+    switch (currentPath) {
+      case '/':
+        return (
+          <DashboardPage
+            user={user}
+            siteTitle={siteTitle}
+            onNavigate={navigate}
+          />
+        );
+      case '/profile':
+        return <ProfilePage user={user} onUserUpdated={setUser} />;
+      case '/users':
+        if (user.role !== 'admin') {
+          return <AccessDenied />;
+        }
+        return <UsersPage currentUser={user} />;
+      case '/settings':
+        if (user.role !== 'admin') {
+          return <AccessDenied />;
+        }
+        return (
+          <SettingsPage
+            onSiteMetaUpdated={(title, url) => {
+              setSiteTitle(title);
+              setSiteURL(url);
+            }}
+          />
+        );
+      case '/posts':
+        return <ComingSoon title="Posts" phase="Phase 2" />;
+      case '/pages':
+        return <ComingSoon title="Pages" phase="Phase 2" />;
+      case '/media':
+        return <ComingSoon title="Media Library" phase="Phase 2" />;
+      case '/themes':
+        return <ComingSoon title="Themes & Visual Editor" phase="Phase 3" />;
+      case '/plugins':
+        return <ComingSoon title="WASM Plugins" phase="Phase 5" />;
+      default:
+        return (
+          <DashboardPage
+            user={user}
+            siteTitle={siteTitle}
+            onNavigate={navigate}
+          />
+        );
+    }
+  }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-2xl items-center justify-center px-6">
-      <section className="w-full rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-              ZeroBlocks CMS
-            </p>
-            <h1 className="mt-1 text-2xl font-semibold text-slate-900">
-              Admin Workspace
-            </h1>
-          </div>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700">
-            Phase 0
-          </span>
-        </div>
+    <AdminLayout
+      siteTitle={siteTitle}
+      siteURL={siteURL}
+      user={user}
+      currentPath={currentPath}
+      onNavigate={navigate}
+      onLogout={handleLogout}
+    >
+      {renderPage()}
+    </AdminLayout>
+  );
+}
 
-        <p className="mt-4 text-sm leading-6 text-slate-600">
-          Single-binary Go CMS with an embedded React admin interface. Backend
-          bootstrap and CI are active.
-        </p>
+function AccessDenied() {
+  return (
+    <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
+      Administrator privileges are required to view this page.
+    </div>
+  );
+}
 
-        <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm">
-          <div className="font-medium text-slate-700">API Health</div>
-          {health.kind === 'loading' && (
-            <p className="mt-1 text-slate-500">Checking /api/health...</p>
-          )}
-          {health.kind === 'ready' && (
-            <dl className="mt-2 grid grid-cols-2 gap-2 text-slate-700">
-              <div>
-                <dt className="text-xs text-slate-500">Status</dt>
-                <dd className="font-mono font-medium text-emerald-700">
-                  {health.data.status}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-slate-500">Version</dt>
-                <dd className="font-mono font-medium text-slate-900">
-                  {health.data.version}
-                </dd>
-              </div>
-            </dl>
-          )}
-          {health.kind === 'error' && (
-            <p className="mt-1 text-rose-600">{health.message}</p>
-          )}
-        </div>
-      </section>
-    </main>
+function ComingSoon({ title, phase }: { title: string; phase: string }) {
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-8">
+      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+        {phase}
+      </span>
+      <h1 className="mt-3 text-xl font-semibold text-slate-900">{title}</h1>
+      <p className="mt-1 text-sm text-slate-600">
+        This section is scheduled for {phase} of the ZeroBlocks roadmap.
+      </p>
+    </div>
   );
 }
