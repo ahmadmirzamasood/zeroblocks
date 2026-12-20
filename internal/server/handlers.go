@@ -98,11 +98,11 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := map[string]any{
-		"needs_setup":       needs,
-		"site_title":        "ZeroBlocks",
-		"site_tagline":      "",
-		"site_url":          "",
-		"turnstile_enabled": false,
+		"needs_setup":        needs,
+		"site_title":         "ZeroBlocks",
+		"site_tagline":       "",
+		"site_url":           "",
+		"turnstile_enabled":  false,
 		"turnstile_site_key": "",
 	}
 	if s.settings != nil {
