@@ -9,12 +9,15 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/config"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/server"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 	adminweb "github.com/ahmadmirzamasood/zeroblocks/web/admin"
@@ -96,17 +99,50 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	srv, err := server.New(server.Options{
+	mediaStorage, err := media.NewLocalStorage(filepath.Join(cfg.DataDir, "media"))
+	if err != nil {
+		logger.Error("failed to initialize media storage", "error", err)
+		return 1
+	}
+	mediaSvc, err := media.NewService(media.ServiceOptions{
+		Store:   store,
+		Storage: mediaStorage,
+	})
+	if err != nil {
+		logger.Error("failed to initialize media service", "error", err)
+		return 1
+	}
+
+	var srv *server.Server
+	contentSvc, err := content.NewService(content.ServiceOptions{
+		Store: store,
+		OnChange: func() {
+			if srv != nil {
+				srv.InvalidateFeedCache()
+			}
+		},
+	})
+	if err != nil {
+		logger.Error("failed to initialize content service", "error", err)
+		return 1
+	}
+
+	srv, err = server.New(server.Options{
 		Config:   cfg,
 		AdminFS:  adminweb.DistFS,
 		Logger:   logger,
 		Auth:     authSvc,
 		Settings: settingsSvc,
+		Content:  contentSvc,
+		Media:    mediaSvc,
 	})
 	if err != nil {
 		logger.Error("failed to initialize server", "error", err)
 		return 1
 	}
+
+	// Start background publish scheduler (30s tick).
+	contentSvc.StartScheduler(ctx, content.DefaultSchedulerInterval, logger)
 
 	httpServer := &http.Server{
 		Addr:              cfg.Addr,

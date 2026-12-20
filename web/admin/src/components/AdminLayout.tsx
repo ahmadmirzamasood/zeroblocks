@@ -6,6 +6,7 @@ import {
   IconFileText,
   IconImage,
   IconLayers,
+  IconMenu,
   IconPalette,
   IconPanelLeft,
   IconPlus,
@@ -30,6 +31,7 @@ interface NavItem {
   path: string;
   icon: ReactNode;
   adminOnly?: boolean;
+  editorOnly?: boolean;
   badge?: string;
 }
 
@@ -50,16 +52,22 @@ export function AdminLayout({
 
   const navItems: NavItem[] = [
     { label: 'Dashboard', path: '/', icon: <IconDashboard /> },
-    { label: 'Posts', path: '/posts', icon: <IconFileText />, badge: 'P2' },
-    { label: 'Pages', path: '/pages', icon: <IconLayers />, badge: 'P2' },
-    { label: 'Media', path: '/media', icon: <IconImage />, badge: 'P2' },
+    { label: 'Posts', path: '/posts', icon: <IconFileText /> },
+    { label: 'Pages', path: '/pages', icon: <IconLayers />, editorOnly: true },
+    { label: 'Media', path: '/media', icon: <IconImage /> },
+    { label: 'Menus', path: '/menus', icon: <IconMenu />, editorOnly: true },
     { label: 'Themes', path: '/themes', icon: <IconPalette />, badge: 'P3' },
     { label: 'Plugins', path: '/plugins', icon: <IconPuzzle />, badge: 'P5' },
     { label: 'Users', path: '/users', icon: <IconUsers />, adminOnly: true },
     { label: 'Settings', path: '/settings', icon: <IconSettings />, adminOnly: true },
   ];
 
-  const visibleNav = navItems.filter((item) => !item.adminOnly || user.role === 'admin');
+  const isEditorPlus = user.role === 'admin' || user.role === 'editor';
+  const visibleNav = navItems.filter((item) => {
+    if (item.adminOnly && user.role !== 'admin') return false;
+    if (item.editorOnly && !isEditorPlus) return false;
+    return true;
+  });
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -155,7 +163,7 @@ export function AdminLayout({
 
         {!collapsed && (
           <div className="border-t border-slate-200 p-3 text-xs text-slate-500">
-            ZeroBlocks CMS • Phase 1
+            ZeroBlocks CMS • Phase 2
           </div>
         )}
       </aside>
@@ -184,24 +192,24 @@ export function AdminLayout({
                     type="button"
                     onClick={() => {
                       setNewMenuOpen(false);
-                      onNavigate('/posts');
+                      onNavigate('/posts/new');
                     }}
                     className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-100"
                   >
                     <span>New Post</span>
-                    <span className="text-[10px] text-slate-400">Phase 2</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewMenuOpen(false);
-                      onNavigate('/pages');
-                    }}
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-100"
-                  >
-                    <span>New Page</span>
-                    <span className="text-[10px] text-slate-400">Phase 2</span>
-                  </button>
+                  {isEditorPlus && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewMenuOpen(false);
+                        onNavigate('/pages/new');
+                      }}
+                      className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-100"
+                    >
+                      <span>New Page</span>
+                    </button>
+                  )}
                   {user.role === 'admin' && (
                     <button
                       type="button"

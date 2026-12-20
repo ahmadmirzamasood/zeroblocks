@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
 )
 
 const maxJSONBodyBytes = 1 << 20 // 1 MiB
@@ -49,6 +50,14 @@ func (s *Server) handleDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "conflict", "a record with those unique details already exists")
 	case errors.Is(err, auth.ErrValidation):
 		writeError(w, http.StatusBadRequest, "validation_error", err.Error())
+	case errors.Is(err, media.ErrFileTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "file_too_large", err.Error())
+	case errors.Is(err, media.ErrUnsupportedMediaType):
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", err.Error())
+	case errors.Is(err, media.ErrUnsafeSVG):
+		writeError(w, http.StatusBadRequest, "unsafe_svg", err.Error())
+	case errors.Is(err, media.ErrImageTooLarge):
+		writeError(w, http.StatusBadRequest, "image_too_large", err.Error())
 	default:
 		s.logger.Error("request failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "an unexpected error occurred")
@@ -338,6 +347,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		s.handleDomainError(w, err)
 		return
 	}
+	s.InvalidateFeedCache()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"group":    group,
 		"settings": updated,

@@ -115,7 +115,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     Accept: 'application/json',
   };
 
-  if (init?.body !== undefined) {
+  if (init?.body !== undefined && !(init.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -341,4 +341,329 @@ export async function updateSettingsGroup(
     },
   );
   return res.settings;
+}
+
+// --- Phase 2: Content, Revisions, Taxonomies, Menus, Media ---
+
+export type ContentType = 'post' | 'page';
+export type ContentStatus = 'draft' | 'pending' | 'scheduled' | 'published' | 'trash';
+
+export interface SEOConfig {
+  title: string;
+  description: string;
+  canonical_url: string;
+  og_image_id: string;
+  no_index: boolean;
+}
+
+export interface CanonicalLayout {
+  version: number;
+  editor: 'document' | 'visual';
+  doc?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface ContentView {
+  id: string;
+  type: ContentType;
+  slug: string;
+  title: string;
+  excerpt: string;
+  status: ContentStatus;
+  author_id: string;
+  editor_mode: 'document' | 'visual';
+  layout: CanonicalLayout;
+  seo: SEOConfig;
+  featured_media_id: string;
+  term_ids: string[];
+  published_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RevisionView {
+  id: string;
+  content_id: string;
+  author_id: string;
+  title: string;
+  excerpt: string;
+  layout: CanonicalLayout;
+  seo: SEOConfig;
+  created_at: string;
+}
+
+export interface TermView {
+  id: string;
+  taxonomy: 'category' | 'tag';
+  slug: string;
+  name: string;
+  parent_id: string;
+  description: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MenuItem {
+  id: string;
+  label: string;
+  url: string;
+  target?: string;
+  content_id?: string;
+  children?: MenuItem[];
+}
+
+export interface MenuView {
+  id: string;
+  location: string;
+  name: string;
+  items: MenuItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MediaVariantView {
+  storage_key: string;
+  url: string;
+  mime_type: string;
+  width: number;
+  height: number;
+  size_bytes: number;
+}
+
+export interface MediaView {
+  id: string;
+  filename: string;
+  storage_key: string;
+  storage_driver: string;
+  url: string;
+  mime_type: string;
+  size_bytes: number;
+  width: number;
+  height: number;
+  alt_text: string;
+  variants: Record<string, MediaVariantView>;
+  uploader_id: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export async function listContents(params: {
+  type?: ContentType;
+  status?: string;
+  term_id?: string;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<{ items: ContentView[]; total: number }> {
+  const qs = new URLSearchParams();
+  if (params.type) qs.set('type', params.type);
+  if (params.status) qs.set('status', params.status);
+  if (params.term_id) qs.set('term_id', params.term_id);
+  if (params.search) qs.set('search', params.search);
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.offset) qs.set('offset', String(params.offset));
+  const query = qs.toString();
+  return request<{ items: ContentView[]; total: number }>(
+    `/api/contents${query ? `?${query}` : ''}`,
+  );
+}
+
+export async function getContent(id: string): Promise<ContentView> {
+  const res = await request<{ item: ContentView }>(`/api/contents/${encodeURIComponent(id)}`);
+  return res.item;
+}
+
+export async function createContent(payload: {
+  type: ContentType;
+  slug?: string;
+  title: string;
+  excerpt?: string;
+  status?: ContentStatus;
+  editor_mode?: 'document' | 'visual';
+  layout?: CanonicalLayout;
+  seo?: SEOConfig;
+  featured_media_id?: string;
+  term_ids?: string[];
+  published_at?: string | null;
+}): Promise<ContentView> {
+  const res = await request<{ item: ContentView }>('/api/contents', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return res.item;
+}
+
+export async function updateContent(
+  id: string,
+  payload: {
+    slug?: string;
+    title?: string;
+    excerpt?: string;
+    status?: ContentStatus;
+    editor_mode?: 'document' | 'visual';
+    layout?: CanonicalLayout;
+    seo?: SEOConfig;
+    featured_media_id?: string;
+    term_ids?: string[];
+    published_at?: string | null;
+    skip_revision?: boolean;
+  },
+): Promise<ContentView> {
+  const res = await request<{ item: ContentView }>(`/api/contents/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return res.item;
+}
+
+export async function deleteContent(id: string): Promise<void> {
+  await request<{ status: string }>(`/api/contents/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function bulkContentAction(
+  ids: string[],
+  action: 'publish' | 'draft' | 'pending' | 'trash' | 'delete',
+): Promise<{ affected: number }> {
+  return request<{ status: string; affected: number }>('/api/contents/bulk', {
+    method: 'POST',
+    body: JSON.stringify({ ids, action }),
+  });
+}
+
+export async function listRevisions(contentId: string): Promise<RevisionView[]> {
+  const res = await request<{ revisions: RevisionView[] }>(
+    `/api/contents/${encodeURIComponent(contentId)}/revisions`,
+  );
+  return res.revisions;
+}
+
+export async function saveRevision(contentId: string): Promise<RevisionView> {
+  const res = await request<{ revision: RevisionView }>(
+    `/api/contents/${encodeURIComponent(contentId)}/revisions`,
+    { method: 'POST' },
+  );
+  return res.revision;
+}
+
+export async function restoreRevision(
+  contentId: string,
+  revId: string,
+): Promise<ContentView> {
+  const res = await request<{ item: ContentView }>(
+    `/api/contents/${encodeURIComponent(contentId)}/revisions/${encodeURIComponent(revId)}/restore`,
+    { method: 'POST' },
+  );
+  return res.item;
+}
+
+export async function listTerms(taxonomy?: 'category' | 'tag'): Promise<TermView[]> {
+  const qs = taxonomy ? `?taxonomy=${encodeURIComponent(taxonomy)}` : '';
+  const res = await request<{ terms: TermView[] }>(`/api/terms${qs}`);
+  return res.terms;
+}
+
+export async function createTerm(payload: {
+  taxonomy: 'category' | 'tag';
+  name: string;
+  slug?: string;
+  parent_id?: string;
+  description?: string;
+}): Promise<TermView> {
+  const res = await request<{ term: TermView }>('/api/terms', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return res.term;
+}
+
+export async function updateTerm(
+  id: string,
+  payload: {
+    taxonomy: 'category' | 'tag';
+    name: string;
+    slug?: string;
+    parent_id?: string;
+    description?: string;
+  },
+): Promise<TermView> {
+  const res = await request<{ term: TermView }>(`/api/terms/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return res.term;
+}
+
+export async function deleteTerm(id: string): Promise<void> {
+  await request<{ status: string }>(`/api/terms/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listMenus(): Promise<MenuView[]> {
+  const res = await request<{ menus: MenuView[] }>('/api/menus');
+  return res.menus;
+}
+
+export async function upsertMenu(payload: {
+  location: string;
+  name: string;
+  items: MenuItem[];
+}): Promise<MenuView> {
+  const res = await request<{ menu: MenuView }>('/api/menus', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return res.menu;
+}
+
+export async function deleteMenu(id: string): Promise<void> {
+  await request<{ status: string }>(`/api/menus/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listMedia(params?: {
+  mime?: string;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<{ items: MediaView[]; total: number }> {
+  const qs = new URLSearchParams();
+  if (params?.mime) qs.set('mime', params.mime);
+  if (params?.search) qs.set('search', params.search);
+  if (params?.limit) qs.set('limit', String(params.limit));
+  if (params?.offset) qs.set('offset', String(params.offset));
+  const query = qs.toString();
+  return request<{ items: MediaView[]; total: number }>(
+    `/api/media${query ? `?${query}` : ''}`,
+  );
+}
+
+export async function uploadMedia(file: File, altText = ''): Promise<MediaView> {
+  const form = new FormData();
+  form.append('file', file);
+  if (altText.trim()) {
+    form.append('alt_text', altText.trim());
+  }
+  const res = await request<{ item: MediaView }>('/api/media', {
+    method: 'POST',
+    body: form,
+  });
+  return res.item;
+}
+
+export async function updateMedia(id: string, altText: string): Promise<MediaView> {
+  const res = await request<{ item: MediaView }>(`/api/media/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ alt_text: altText }),
+  });
+  return res.item;
+}
+
+export async function deleteMedia(id: string): Promise<void> {
+  await request<{ status: string }>(`/api/media/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
 }
