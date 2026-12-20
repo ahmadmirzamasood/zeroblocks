@@ -9,7 +9,7 @@ COPY web/admin/ ./
 RUN npm run build
 
 # Stage 2: Build static Go binary (CGO_ENABLED=0)
-FROM golang:1.24-alpine AS go-builder
+FROM golang:1.27-alpine AS go-builder
 WORKDIR /src
 
 ARG VERSION=dev
