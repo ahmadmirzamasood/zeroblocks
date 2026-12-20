@@ -156,8 +156,18 @@ type Store interface {
 
 	// Redirects
 	CreateRedirect(ctx context.Context, r Redirect) error
+	UpsertRedirect(ctx context.Context, r Redirect) error
+	GetRedirectBySourcePath(ctx context.Context, sourcePath string) (Redirect, error)
+	IncrementRedirectHit(ctx context.Context, id string, updatedAt time.Time) error
 	ListRedirects(ctx context.Context) ([]Redirect, error)
 	DeleteRedirect(ctx context.Context, id string) error
+
+	// Comments
+	CreateComment(ctx context.Context, c Comment) error
+	ListCommentsByContent(ctx context.Context, contentID string) ([]Comment, error)
+
+	// Transactions
+	WithTx(ctx context.Context, fn func(txStore Store) error) error
 
 	// Templates & HTML Cache
 	UpsertTemplate(ctx context.Context, t Template) error
@@ -174,6 +184,7 @@ type Store interface {
 // SQLStore implements Store on top of *DB (SQLite or PostgreSQL).
 type SQLStore struct {
 	db *DB
+	tx *sql.Tx
 }
 
 // NewStore returns a Store backed by the provided DB.
@@ -208,7 +219,7 @@ func (s *SQLStore) CreateUser(ctx context.Context, u User) error {
 	if u.TOTPEnabled {
 		totpEnabled = 1
 	}
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.execContext(ctx, `
 		INSERT INTO users (
 			id, username, email, password_hash, role, display_name, bio,
 			avatar_media_id, totp_secret_enc, totp_enabled, social_json, created_at, updated_at
@@ -308,7 +319,7 @@ func (s *SQLStore) GetUserByID(ctx context.Context, id string) (User, error) {
 
 // GetUserByEmailOrUsername fetches a user matching either email or username (case-insensitive).
 func (s *SQLStore) GetUserByEmailOrUsername(ctx context.Context, identifier string) (User, error) {
-	row := s.db.QueryRowContext(ctx, `
+	row := s.queryRowContext(ctx, `
 		SELECT id, username, email, password_hash, role, display_name, bio,
 		       avatar_media_id, totp_secret_enc, totp_enabled, social_json, created_at, updated_at
 		FROM users
@@ -668,7 +679,7 @@ func (s *SQLStore) CreateAuditLog(ctx context.Context, entry AuditLog) error {
 	if entry.MetaJSON == "" {
 		entry.MetaJSON = "{}"
 	}
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.execContext(ctx, `
 		INSERT INTO audit_logs (id, actor_id, action, resource_type, resource_id, meta_json, ip, created_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		entry.ID, entry.ActorID, entry.Action, entry.ResourceType, entry.ResourceID,

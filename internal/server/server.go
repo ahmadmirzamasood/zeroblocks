@@ -16,6 +16,8 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/config"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/importer"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/themes"
@@ -26,11 +28,13 @@ type Options struct {
 	Config   config.Config
 	AdminFS  fs.FS
 	Logger   *slog.Logger
+	Store    db.Store
 	Auth     *auth.Service
 	Settings *settings.Service
 	Content  *content.Service
 	Media    *media.Service
 	Themes   *themes.Service
+	Importer *importer.Service
 }
 
 // Server wraps the HTTP router and domain service dependencies.
@@ -39,11 +43,13 @@ type Server struct {
 	router         chi.Router
 	adminFS        fs.FS
 	logger         *slog.Logger
+	store          db.Store
 	auth           *auth.Service
 	settings       *settings.Service
 	content        *content.Service
 	media          *media.Service
 	themes         *themes.Service
+	importer       *importer.Service
 	feeds          *feedCache
 	trustedProxies []*net.IPNet
 	corsOrigins    map[string]bool
@@ -89,11 +95,13 @@ func New(opts Options) (*Server, error) {
 		router:         chi.NewRouter(),
 		adminFS:        distFS,
 		logger:         logger,
+		store:          opts.Store,
 		auth:           opts.Auth,
 		settings:       opts.Settings,
 		content:        opts.Content,
 		media:          opts.Media,
 		themes:         opts.Themes,
+		importer:       opts.Importer,
 		feeds:          newFeedCache(),
 		trustedProxies: auth.ParseTrustedProxies(opts.Config.TrustedProxies),
 		corsOrigins:    corsMap,
@@ -165,6 +173,16 @@ func (s *Server) registerRoutes() {
 					if s.settings != nil {
 						ar.Get("/settings", s.handleGetSettings)
 						ar.Put("/settings/{group}", s.handleUpdateSettings)
+					}
+
+					if s.importer != nil {
+						ar.Route("/import", func(ir chi.Router) {
+							ir.Post("/preview", s.handleImportPreview)
+							ir.Post("/start", s.handleImportStart)
+							ir.Get("/jobs", s.handleListImportJobs)
+							ir.Get("/jobs/{id}", s.handleGetImportJob)
+							ir.Get("/jobs/{id}/report", s.handleDownloadImportReport)
+						})
 					}
 				})
 

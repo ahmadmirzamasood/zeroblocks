@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<rss version="2.0"
+	xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+	xmlns:content="http://purl.org/rss/1.0/modules/content/"
+	xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:wp="http://wordpress.org/export/1.2/"
+>
+<channel>
+	<title>Legacy Press Blog</title>
+	<link>https://legacy.example.com</link>
+	<description>Engineering and design notes</description>
+	<wp:wxr_version>1.2</wp:wxr_version>
+	<wp:base_site_url>https://legacy.example.com</wp:base_site_url>
+	<wp:base_blog_url>https://legacy.example.com</wp:base_blog_url>
+
+	<wp:author>
+		<wp:author_id>1</wp:author_id>
+		<wp:author_login><![CDATA[alice]]></wp:author_login>
+		<wp:author_email><![CDATA[alice@legacy.example.com]]></wp:author_email>
+		<wp:author_display_name><![CDATA[Alice Mercer]]></wp:author_display_name>
+		<wp:author_first_name><![CDATA[Alice]]></wp:author_first_name>
+		<wp:author_last_name><![CDATA[Mercer]]></wp:author_last_name>
+	</wp:author>
+	<wp:author>
+		<wp:author_id>2</wp:author_id>
+		<wp:author_login><![CDATA[bob]]></wp:author_login>
+		<wp:author_email><![CDATA[bob@legacy.example.com]]></wp:author_email>
+		<wp:author_display_name><![CDATA[Bob Vance]]></wp:author_display_name>
+	</wp:author>
+
+	<!-- Child declared before parent to verify two-pass hierarchy preservation -->
+	<wp:category>
+		<wp:term_id>11</wp:term_id>
+		<wp:category_nicename><![CDATA[go-backend]]></wp:category_nicename>
+		<wp:category_parent><![CDATA[engineering]]></wp:category_parent>
+		<wp:cat_name><![CDATA[Go Backend]]></wp:cat_name>
+		<wp:category_description><![CDATA[Go services and systems]]></wp:category_description>
+	</wp:category>
+	<wp:category>
+		<wp:term_id>10</wp:term_id>
+		<wp:category_nicename><![CDATA[engineering]]></wp:category_nicename>
+		<wp:category_parent><![CDATA[]]></wp:category_parent>
+		<wp:cat_name><![CDATA[Engineering]]></wp:cat_name>
+		<wp:category_description><![CDATA[Software engineering articles]]></wp:category_description>
+	</wp:category>
+
+	<wp:tag>
+		<wp:term_id>20</wp:term_id>
+		<wp:tag_slug><![CDATA[cms]]></wp:tag_slug>
+		<wp:tag_name><![CDATA[CMS]]></wp:tag_name>
+	</wp:tag>
+	<wp:tag>
+		<wp:term_id>21</wp:term_id>
+		<wp:tag_slug><![CDATA[security]]></wp:tag_slug>
+		<wp:tag_name><![CDATA[Security]]></wp:tag_name>
+	</wp:tag>
+
+	<wp:term>
+		<wp:term_id>30</wp:term_id>
+		<wp:term_taxonomy>nav_menu</wp:term_taxonomy>
+		<wp:term_slug><![CDATA[primary]]></wp:term_slug>
+		<wp:term_name><![CDATA[Primary Navigation]]></wp:term_name>
+	</wp:term>
+
+	<!-- Media attachment -->
+	<item>
+		<title><![CDATA[Hero Banner]]></title>
+		<link>https://legacy.example.com/hero-banner/</link>
+		<dc:creator><![CDATA[alice]]></dc:creator>
+		<guid isPermaLink="false">https://cdn.example.com/uploads/2025/08/hero.png</guid>
+		<wp:post_id>50</wp:post_id>
+		<wp:post_date_gmt><![CDATA[2025-08-01 09:00:00]]></wp:post_date_gmt>
+		<wp:post_name><![CDATA[hero-banner]]></wp:post_name>
+		<wp:status><![CDATA[inherit]]></wp:status>
+		<wp:post_type><![CDATA[attachment]]></wp:post_type>
+		<wp:attachment_url><![CDATA[https://cdn.example.com/uploads/2025/08/hero.png]]></wp:attachment_url>
+	</item>
+
+	<!-- Published Post with Gutenberg blocks, XSS, shortcodes, SEO, media, SSRF URLs, and comments -->
+	<item>
+		<title><![CDATA[Building ZeroBlocks]]></title>
+		<link>https://legacy.example.com/2025/08/building-zeroblocks/</link>
+		<pubDate>Fri, 15 Aug 2025 12:00:00 +0000</pubDate>
+		<dc:creator><![CDATA[alice]]></dc:creator>
+		<guid isPermaLink="false">https://legacy.example.com/?p=101</guid>
+		<excerpt:encoded><![CDATA[How we migrated cleanly to a single Go binary.]]></excerpt:encoded>
+		<content:encoded><![CDATA[<!-- wp:heading {"level":2} -->
+<h2>Why Single Binary Matters</h2>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph -->
+<p>Welcome to <strong>ZeroBlocks</strong>! Check our <a href="https://example.com/docs">docs</a>.</p>
+<!-- /wp:paragraph -->
+
+<script>alert('xss-payload')</script>
+<p><img src="https://cdn.example.com/uploads/2025/08/hero.png" alt="Hero Banner" onerror="alert(2)" /></p>
+<p><img src="http://127.0.0.1/internal-secret.png" alt="Loopback SSRF" /></p>
+<p><img src="http://169.254.169.254/latest/meta-data/" alt="Metadata SSRF" /></p>
+
+[contact-form-7 id="42" title="Newsletter"]
+[gallery ids="50,51"]
+
+<!-- wp:quote -->
+<blockquote><p>Simplicity is prerequisite for reliability.</p></blockquote>
+<!-- /wp:quote -->
+]]></content:encoded>
+		<wp:post_id>101</wp:post_id>
+		<wp:post_date><![CDATA[2025-08-15 12:00:00]]></wp:post_date>
+		<wp:post_date_gmt><![CDATA[2025-08-15 12:00:00]]></wp:post_date_gmt>
+		<wp:post_name><![CDATA[building-zeroblocks]]></wp:post_name>
+		<wp:status><![CDATA[publish]]></wp:status>
+		<wp:post_type><![CDATA[post]]></wp:post_type>
+		<category domain="category" nicename="go-backend"><![CDATA[Go Backend]]></category>
+		<category domain="post_tag" nicename="cms"><![CDATA[CMS]]></category>
+		<category domain="post_tag" nicename="security"><![CDATA[Security]]></category>
+		<wp:postmeta>
+			<wp:meta_key><![CDATA[_thumbnail_id]]></wp:meta_key>
+			<wp:meta_value><![CDATA[50]]></wp:meta_value>
+		</wp:postmeta>
+		<wp:postmeta>
+			<wp:meta_key><![CDATA[_yoast_wpseo_title]]></wp:meta_key>
+			<wp:meta_value><![CDATA[Building ZeroBlocks — Engineering Guide]]></wp:meta_value>
+		</wp:postmeta>
+		<wp:postmeta>
+			<wp:meta_key><![CDATA[_yoast_wpseo_metadesc]]></wp:meta_key>
+			<wp:meta_value><![CDATA[Deep dive into ZeroBlocks single-binary CMS architecture.]]></wp:meta_value>
+		</wp:postmeta>
+		<wp:comment>
+			<wp:comment_id>501</wp:comment_id>
+			<wp:comment_author><![CDATA[Reader One]]></wp:comment_author>
+			<wp:comment_author_email><![CDATA[reader@example.com]]></wp:comment_author_email>
+			<wp:comment_author_url><![CDATA[https://reader.example.com]]></wp:comment_author_url>
+			<wp:comment_date_gmt><![CDATA[2025-08-16 08:30:00]]></wp:comment_date_gmt>
+			<wp:comment_content><![CDATA[Great article! <script>alert('comment-xss')</script>]]></wp:comment_content>
+			<wp:comment_approved><![CDATA[1]]></wp:comment_approved>
+			<wp:comment_parent>0</wp:comment_parent>
+		</wp:comment>
+		<wp:comment>
+			<wp:comment_id>502</wp:comment_id>
+			<wp:comment_author><![CDATA[Alice Mercer]]></wp:comment_author>
+			<wp:comment_author_email><![CDATA[alice@legacy.example.com]]></wp:comment_author_email>
+			<wp:comment_date_gmt><![CDATA[2025-08-16 09:15:00]]></wp:comment_date_gmt>
+			<wp:comment_content><![CDATA[Thanks for reading!]]></wp:comment_content>
+			<wp:comment_approved><![CDATA[1]]></wp:comment_approved>
+			<wp:comment_parent>501</wp:comment_parent>
+		</wp:comment>
+	</item>
+
+	<!-- Published Page -->
+	<item>
+		<title><![CDATA[About Us]]></title>
+		<link>https://legacy.example.com/company/about-us/</link>
+		<dc:creator><![CDATA[bob]]></dc:creator>
+		<content:encoded><![CDATA[<p>We build fast, secure publishing tools.</p><ul><li>Pure Go</li><li>Zero bloat</li></ul>]]></content:encoded>
+		<wp:post_id>102</wp:post_id>
+		<wp:post_date_gmt><![CDATA[2025-07-01 10:00:00]]></wp:post_date_gmt>
+		<wp:post_name><![CDATA[about-us]]></wp:post_name>
+		<wp:status><![CDATA[publish]]></wp:status>
+		<wp:post_type><![CDATA[page]]></wp:post_type>
+		<wp:postmeta>
+			<wp:meta_key><![CDATA[rank_math_title]]></wp:meta_key>
+			<wp:meta_value><![CDATA[About Legacy Press]]></wp:meta_value>
+		</wp:postmeta>
+		<wp:postmeta>
+			<wp:meta_key><![CDATA[rank_math_description]]></wp:meta_key>
+			<wp:meta_value><![CDATA[Meet the team behind Legacy Press.]]></wp:meta_value>
+		</wp:postmeta>
+	</item>
+
+	<!-- Draft Post -->
+	<item>
+		<title><![CDATA[Upcoming Roadmap Notes]]></title>
+		<link>https://legacy.example.com/?p=103</link>
+		<dc:creator><![CDATA[bob]]></dc:creator>
+		<content:encoded><![CDATA[<p>Draft thoughts for Q4.</p>]]></content:encoded>
+		<wp:post_id>103</wp:post_id>
+		<wp:post_date_gmt><![CDATA[2025-08-20 14:00:00]]></wp:post_date_gmt>
+		<wp:post_name><![CDATA[upcoming-roadmap-notes]]></wp:post_name>
+		<wp:status><![CDATA[draft]]></wp:status>
+		<wp:post_type><![CDATA[post]]></wp:post_type>
+	</item>
+
+	<!-- Navigation Menu Items -->
+	<item>
+		<title><![CDATA[Blog]]></title>
+		<wp:post_id>201</wp:post_id>
+		<wp:menu_order>1</wp:menu_order>
+		<wp:post_type><![CDATA[nav_menu_item]]></wp:post_type>
+		<wp:status><![CDATA[publish]]></wp:status>
+		<category domain="nav_menu" nicename="primary"><![CDATA[Primary Navigation]]></category>
+		<wp:postmeta>
+			<wp:meta_key><![CDATA[_menu_item_url]]></wp:meta_key>
+			<wp:meta_value><![CDATA[/blog]]></wp:meta_value>
+		</wp:postmeta>
+		<wp:postmeta>
+			<wp:meta_key><![CDATA[_menu_item_menu_item_parent]]></wp:meta_key>
+			<wp:meta_value><![CDATA[0]]></wp:meta_value>
+		</wp:postmeta>
+	</item>
+	<item>
+		<title><![CDATA[About]]></title>
+		<wp:post_id>202</wp:post_id>
+		<wp:menu_order>2</wp:menu_order>
+		<wp:post_type><![CDATA[nav_menu_item]]></wp:post_type>
+		<wp:status><![CDATA[publish]]></wp:status>
+		<category domain="nav_menu" nicename="primary"><![CDATA[Primary Navigation]]></category>
+		<wp:postmeta>
+			<wp:meta_key><![CDATA[_menu_item_object_id]]></wp:meta_key>
+			<wp:meta_value><![CDATA[102]]></wp:meta_value>
+		</wp:postmeta>
+		<wp:postmeta>
+			<wp:meta_key><![CDATA[_menu_item_menu_item_parent]]></wp:meta_key>
+			<wp:meta_value><![CDATA[201]]></wp:meta_value>
+		</wp:postmeta>
+	</item>
+</channel>
+</rss>

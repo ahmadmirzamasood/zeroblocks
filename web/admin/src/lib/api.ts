@@ -806,3 +806,137 @@ export async function resetTemplate(slot: string, themeSlug?: string): Promise<T
     method: 'DELETE',
   });
 }
+
+// --- Phase 4: WXR XML Importer ---
+
+export interface ImportOptions {
+  download_media: boolean;
+  import_comments: boolean;
+  import_menus: boolean;
+  create_redirects: boolean;
+}
+
+export interface ShortcodeOccurrence {
+  shortcode: string;
+  raw: string;
+  item_title: string;
+  item_slug: string;
+  action: string;
+}
+
+export interface ImportPreviewCounts {
+  posts: number;
+  pages: number;
+  drafts: number;
+  categories: number;
+  tags: number;
+  authors: number;
+  menus: number;
+  menu_items: number;
+  comments: number;
+  media_urls: number;
+}
+
+export interface ImportPreview {
+  site_title: string;
+  site_url: string;
+  wxr_version: string;
+  counts: ImportPreviewCounts;
+  media_urls: string[];
+  shortcodes_detected: ShortcodeOccurrence[];
+  warnings: string[];
+}
+
+export interface ImportedCounts {
+  posts: number;
+  pages: number;
+  drafts: number;
+  categories: number;
+  tags: number;
+  authors: number;
+  menus: number;
+  comments: number;
+  media_downloaded: number;
+  media_blocked_ssrf: number;
+  media_failed: number;
+  redirects_created: number;
+}
+
+export interface ImportMediaResult {
+  source_url: string;
+  new_url?: string;
+  media_id?: string;
+  status: 'downloaded' | 'blocked_ssrf' | 'failed' | 'skipped';
+  error?: string;
+}
+
+export interface ImportRedirectEntry {
+  source_path: string;
+  target_url: string;
+  status_code: number;
+}
+
+export interface MigrationReport {
+  job_id: string;
+  site_title: string;
+  site_url: string;
+  completed_at: string;
+  counts: ImportedCounts;
+  media: ImportMediaResult[];
+  redirects: ImportRedirectEntry[];
+  unsupported_shortcodes: ShortcodeOccurrence[];
+  warnings: string[];
+}
+
+export interface ImportJobStatus {
+  id: string;
+  filename: string;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  stage: string;
+  progress_pct: number;
+  processed_items: number;
+  total_items: number;
+  options: ImportOptions;
+  started_at: string;
+  completed_at?: string;
+  error?: string;
+  report?: MigrationReport;
+}
+
+export async function previewWXRImport(file: File): Promise<ImportPreview> {
+  const form = new FormData();
+  form.append('file', file);
+  return request<ImportPreview>('/api/admin/import/preview', {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export async function startWXRImport(
+  file: File,
+  options: ImportOptions,
+): Promise<ImportJobStatus> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('download_media', String(options.download_media));
+  form.append('import_comments', String(options.import_comments));
+  form.append('import_menus', String(options.import_menus));
+  form.append('create_redirects', String(options.create_redirects));
+  return request<ImportJobStatus>('/api/admin/import/start', {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export async function getImportJob(jobId: string): Promise<ImportJobStatus> {
+  return request<ImportJobStatus>(`/api/admin/import/jobs/${encodeURIComponent(jobId)}`);
+}
+
+export async function listImportJobs(): Promise<ImportJobStatus[]> {
+  const res = await request<{ jobs: ImportJobStatus[] }>('/api/admin/import/jobs');
+  return res.jobs ?? [];
+}
+
+export function getImportReportDownloadURL(jobId: string): string {
+  return `/api/admin/import/jobs/${encodeURIComponent(jobId)}/report`;
+}

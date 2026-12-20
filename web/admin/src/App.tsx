@@ -10,6 +10,7 @@ import {
 import { ContentEditorPage } from './pages/ContentEditorPage';
 import { ContentListPage } from './pages/ContentListPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { ImportPage } from './pages/ImportPage';
 import { LoginPage } from './pages/LoginPage';
 import { MediaLibraryPage } from './pages/MediaLibraryPage';
 import { MenusPage } from './pages/MenusPage';
@@ -194,6 +195,9 @@ export function App() {
       case '/themes':
         if (user.role !== 'admin' && user.role !== 'editor') return <AccessDenied />;
         return <ThemesPage user={user} />;
+      case '/import':
+        if (user.role !== 'admin') return <AccessDenied />;
+        return <ImportPage />;
       case '/plugins':
         return <ComingSoon title="WASM Plugins" phase="Phase 5" />;
       default:

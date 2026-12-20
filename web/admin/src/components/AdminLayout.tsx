@@ -13,6 +13,7 @@ import {
   IconPuzzle,
   IconSearch,
   IconSettings,
+  IconUpload,
   IconUsers,
 } from './Icons';
 
@@ -57,6 +58,7 @@ export function AdminLayout({
     { label: 'Media', path: '/media', icon: <IconImage /> },
     { label: 'Menus', path: '/menus', icon: <IconMenu />, editorOnly: true },
     { label: 'Themes', path: '/themes', icon: <IconPalette />, editorOnly: true },
+    { label: 'Import', path: '/import', icon: <IconUpload />, adminOnly: true },
     { label: 'Plugins', path: '/plugins', icon: <IconPuzzle />, badge: 'P5' },
     { label: 'Users', path: '/users', icon: <IconUsers />, adminOnly: true },
     { label: 'Settings', path: '/settings', icon: <IconSettings />, adminOnly: true },
