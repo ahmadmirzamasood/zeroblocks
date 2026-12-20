@@ -1,0 +1,66 @@
+{
+  "slug": "foundry",
+  "name": "Foundry",
+  "version": "1.0.0",
+  "author": "ZeroBlocks Team",
+  "description": "Sharp, high-contrast product and SaaS studio theme built for landing pages, changelogs, and documentation.",
+  "screenshot": "screenshot.png",
+  "stylesheets": ["assets/theme.css"],
+  "tokens": {
+    "--color-bg": "#f8fafc",
+    "--color-surface": "#ffffff",
+    "--color-text": "#0f172a",
+    "--color-muted": "#475569",
+    "--color-primary": "#2563eb",
+    "--color-accent": "#0ea5e9",
+    "--color-border": "#e2e8f0",
+    "--font-heading": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    "--font-body": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    "--radius": "0.75rem",
+    "--container-width": "76rem"
+  },
+  "menu_slots": [
+    { "id": "primary", "label": "Primary Navigation" },
+    { "id": "footer", "label": "Footer Navigation" }
+  ],
+  "presets": [
+    {
+      "id": "cobalt-studio",
+      "name": "Cobalt Studio",
+      "description": "Crisp slate & cobalt blue product aesthetic",
+      "tokens": {
+        "--color-bg": "#f8fafc",
+        "--color-surface": "#ffffff",
+        "--color-text": "#0f172a",
+        "--color-primary": "#2563eb",
+        "--color-accent": "#0ea5e9"
+      }
+    },
+    {
+      "id": "obsidian-pro",
+      "name": "Obsidian Pro",
+      "description": "Dark developer-focused SaaS theme",
+      "tokens": {
+        "--color-bg": "#090d16",
+        "--color-surface": "#111827",
+        "--color-text": "#f8fafc",
+        "--color-muted": "#94a3b8",
+        "--color-primary": "#38bdf8",
+        "--color-accent": "#818cf8",
+        "--color-border": "#1e293b"
+      }
+    },
+    {
+      "id": "emerald-grid",
+      "name": "Emerald Grid",
+      "description": "Clean fintech emerald & charcoal",
+      "tokens": {
+        "--color-bg": "#f8fafc",
+        "--color-surface": "#ffffff",
+        "--color-text": "#0f172a",
+        "--color-primary": "#059669",
+        "--color-accent": "#10b981"
+      }
+    }
+  ]
+}

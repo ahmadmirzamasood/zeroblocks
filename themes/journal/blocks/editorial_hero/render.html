@@ -1,0 +1,12 @@
+<section class="zb-journal-hero">
+  <div class="zb-container zb-journal-hero-inner">
+    {{if propStr .Props "kicker" ""}}<p class="zb-eyebrow">{{propStr .Props "kicker" ""}}</p>{{end}}
+    <h1 class="zb-journal-headline">{{propStr .Props "heading" .Site.SiteTitle}}</h1>
+    {{if propStr .Props "deck" ""}}<p class="zb-journal-deck">{{propStr .Props "deck" ""}}</p>{{end}}
+    {{if propStr .Props "cta_label" ""}}
+    <div class="zb-hero-actions">
+      <a class="zb-btn zb-btn-primary" href="{{safeURL (propStr .Props "cta_url" "/blog")}}">{{propStr .Props "cta_label" ""}}</a>
+    </div>
+    {{end}}
+  </div>
+</section>

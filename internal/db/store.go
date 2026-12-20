@@ -158,6 +158,17 @@ type Store interface {
 	CreateRedirect(ctx context.Context, r Redirect) error
 	ListRedirects(ctx context.Context) ([]Redirect, error)
 	DeleteRedirect(ctx context.Context, id string) error
+
+	// Templates & HTML Cache
+	UpsertTemplate(ctx context.Context, t Template) error
+	GetTemplateBySlot(ctx context.Context, themeSlug, slot string) (Template, error)
+	GetTemplateByID(ctx context.Context, id string) (Template, error)
+	ListTemplates(ctx context.Context, themeSlug string) ([]Template, error)
+	DeleteTemplate(ctx context.Context, id string) error
+	DeleteTemplateBySlot(ctx context.Context, themeSlug, slot string) error
+	UpdateContentHTMLCache(ctx context.Context, id, htmlCache string) error
+	ClearAllContentHTMLCache(ctx context.Context) error
+	ListPublishedContentsByTermSlug(ctx context.Context, taxonomy, termSlug string, limit int) ([]Content, Term, error)
 }
 
 // SQLStore implements Store on top of *DB (SQLite or PostgreSQL).

@@ -1,0 +1,13 @@
+{
+  "name": "editorial_hero",
+  "label": "Editorial Hero",
+  "category": "layout",
+  "description": "Magazine-style editorial introduction with kicker, serif headline, and reading CTA",
+  "fields": [
+    { "name": "kicker", "label": "Kicker", "type": "text", "default": "Featured Dispatch" },
+    { "name": "heading", "label": "Headline", "type": "text", "default": "Thoughtful writing for curious minds", "required": true },
+    { "name": "deck", "label": "Deck / Summary", "type": "textarea", "default": "Essays, notes, and field reports published with calm typography and zero bloat." },
+    { "name": "cta_label", "label": "CTA Label", "type": "text", "default": "Browse Archive" },
+    { "name": "cta_url", "label": "CTA URL", "type": "url", "default": "/blog" }
+  ]
+}

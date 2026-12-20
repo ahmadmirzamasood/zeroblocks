@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "editor": "visual",
+  "content": [
+    {
+      "type": "hero",
+      "props": {
+        "eyebrow": "404 — Not Found",
+        "heading": "This page could not be found",
+        "subheading": "The dispatch or page you requested may have been moved or unpublished.",
+        "cta_label": "Return Home",
+        "cta_url": "/",
+        "align": "center"
+      }
+    }
+  ]
+}

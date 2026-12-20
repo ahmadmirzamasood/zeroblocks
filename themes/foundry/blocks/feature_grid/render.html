@@ -1,0 +1,17 @@
+<section class="zb-container zb-foundry-features">
+  {{if propStr .Props "heading" ""}}<h2 class="zb-section-heading">{{propStr .Props "heading" ""}}</h2>{{end}}
+  <div class="zb-feature-grid">
+    <div class="zb-feature-card">
+      <h3>{{propStr .Props "item1_title" "Feature One"}}</h3>
+      <p>{{propStr .Props "item1_desc" ""}}</p>
+    </div>
+    <div class="zb-feature-card">
+      <h3>{{propStr .Props "item2_title" "Feature Two"}}</h3>
+      <p>{{propStr .Props "item2_desc" ""}}</p>
+    </div>
+    <div class="zb-feature-card">
+      <h3>{{propStr .Props "item3_title" "Feature Three"}}</h3>
+      <p>{{propStr .Props "item3_desc" ""}}</p>
+    </div>
+  </div>
+</section>

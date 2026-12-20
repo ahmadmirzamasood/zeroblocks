@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "editor": "visual",
+  "content": [
+    {
+      "type": "single_post",
+      "props": {
+        "show_author": true,
+        "show_date": true,
+        "show_featured_image": true
+      }
+    }
+  ]
+}

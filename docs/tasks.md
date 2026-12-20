@@ -34,12 +34,12 @@ Track implementation progress phase by phase. Complete each phase on focused fea
 - [x] Add tests for spoofed upload rejection, RBAC ownership rules, scheduler publishing, slug uniqueness, and revision rollback.
 
 ## Phase 3: Theme Engine, Default Themes & Visual Layout Editor
-- [ ] Implement `internal/themes` loader for `theme.json` (metadata, CSS variable tokens, menu slots, presets) and custom blocks (`blocks/<name>/block.json` + `render.html`).
-- [ ] Build SSR HTML renderer (`html/template`) with dynamic CMS bindings (`post_grid`, `single_post`, `archive`, `menu`, `site_meta`) and per-page HTML caching with invalidation.
-- [ ] Add `templates` migration & API for global slots (`header`, `footer`, `single_post`, `archive`, `page_404`) and zip-slip-safe theme `.zip` import/export.
-- [ ] Integrate Puck visual layout editor in `web/admin` inside an isolated `iframe` (Desktop/Tablet/Mobile toggles, undo/redo, `block.json` inspector, Design Tokens drawer).
-- [ ] Build 3 responsive default themes in `themes/`: `journal`, `foundry`, and `frame`.
-- [ ] Add tests for XSS auto-escaping, zip-slip rejection during theme import, and HTML cache invalidation.
+- [x] Implement `internal/themes` loader for `theme.json` (metadata, CSS variable tokens, menu slots, presets) and custom blocks (`blocks/<name>/block.json` + `render.html`).
+- [x] Build SSR HTML renderer (`html/template`) with dynamic CMS bindings (`post_grid`, `single_post`, `archive`, `menu`, `site_meta`) and per-page HTML caching with invalidation.
+- [x] Add `templates` migration & API for global slots (`header`, `footer`, `single_post`, `archive`, `page_404`) and zip-slip-safe theme `.zip` import/export.
+- [x] Integrate Puck visual layout editor in `web/admin` inside an isolated `iframe` (Desktop/Tablet/Mobile toggles, undo/redo, `block.json` inspector, Design Tokens drawer).
+- [x] Build 3 responsive default themes in `themes/`: `journal`, `foundry`, and `frame`.
+- [x] Add tests for XSS auto-escaping, zip-slip rejection during theme import, and HTML cache invalidation.
 
 ## Phase 4: XML Importer (`internal/importer`)
 - [ ] Build streaming WXR `.xml` parser with dry-run preview endpoint (counts of posts, pages, drafts, taxonomies, authors, comments, media URLs).

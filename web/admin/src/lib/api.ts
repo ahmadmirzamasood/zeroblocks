@@ -667,3 +667,142 @@ export async function deleteMedia(id: string): Promise<void> {
     method: 'DELETE',
   });
 }
+
+// --- Phase 3: Themes, Blocks, Design Tokens & Global Templates ---
+
+export interface MenuSlot {
+  id: string;
+  label: string;
+}
+
+export interface StylePreset {
+  id: string;
+  name: string;
+  description?: string;
+  tokens: Record<string, string>;
+}
+
+export interface BlockField {
+  name: string;
+  label: string;
+  type: 'text' | 'textarea' | 'number' | 'select' | 'radio' | 'toggle' | 'color' | 'image' | 'url';
+  default?: unknown;
+  options?: string[];
+  description?: string;
+  required?: boolean;
+}
+
+export interface BlockManifest {
+  name: string;
+  label: string;
+  category: string;
+  description?: string;
+  icon?: string;
+  dynamic?: boolean;
+  fields: BlockField[];
+}
+
+export interface ThemeView {
+  slug: string;
+  name: string;
+  version: string;
+  author: string;
+  description: string;
+  source: string;
+  active: boolean;
+  screenshot_url?: string;
+  tokens: Record<string, string>;
+  default_tokens: Record<string, string>;
+  menu_slots: MenuSlot[];
+  presets: StylePreset[];
+  stylesheets: string[];
+  blocks: BlockManifest[];
+}
+
+export interface TemplateView {
+  id?: string;
+  theme_slug: string;
+  slot: string;
+  name: string;
+  layout: CanonicalLayout;
+  rules: Record<string, unknown>;
+  is_active: boolean;
+  customized: boolean;
+  updated_at?: string;
+}
+
+export async function listThemes(): Promise<{ themes: ThemeView[]; active_theme: string }> {
+  return request<{ themes: ThemeView[]; active_theme: string }>('/api/themes');
+}
+
+export async function getTheme(slug: string): Promise<ThemeView> {
+  return request<ThemeView>(`/api/themes/${encodeURIComponent(slug)}`);
+}
+
+export async function activateTheme(slug: string): Promise<ThemeView> {
+  return request<ThemeView>(`/api/themes/${encodeURIComponent(slug)}/activate`, {
+    method: 'POST',
+  });
+}
+
+export async function updateThemeTokens(
+  slug: string,
+  tokens: Record<string, string>,
+): Promise<{ theme_slug: string; tokens: Record<string, string> }> {
+  return request<{ theme_slug: string; tokens: Record<string, string> }>(
+    `/api/themes/${encodeURIComponent(slug)}/tokens`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ tokens }),
+    },
+  );
+}
+
+export async function importThemeZip(file: File): Promise<ThemeView> {
+  const form = new FormData();
+  form.append('file', file);
+  return request<ThemeView>('/api/themes/import', {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export function getThemeExportURL(slug: string): string {
+  return `/api/themes/${encodeURIComponent(slug)}/export`;
+}
+
+export async function deleteTheme(slug: string): Promise<void> {
+  await request<{ deleted: boolean; slug: string }>(
+    `/api/themes/${encodeURIComponent(slug)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export async function listTemplates(themeSlug?: string): Promise<{ theme_slug: string; templates: TemplateView[] }> {
+  const qs = themeSlug ? `?theme=${encodeURIComponent(themeSlug)}` : '';
+  return request<{ theme_slug: string; templates: TemplateView[] }>(`/api/templates${qs}`);
+}
+
+export async function getTemplate(slot: string, themeSlug?: string): Promise<TemplateView> {
+  const qs = themeSlug ? `?theme=${encodeURIComponent(themeSlug)}` : '';
+  return request<TemplateView>(`/api/templates/${encodeURIComponent(slot)}${qs}`);
+}
+
+export async function upsertTemplate(
+  slot: string,
+  payload: { name?: string; layout: CanonicalLayout; rules?: Record<string, unknown>; is_active?: boolean },
+  themeSlug?: string,
+): Promise<TemplateView> {
+  const qs = themeSlug ? `?theme=${encodeURIComponent(themeSlug)}` : '';
+  return request<TemplateView>(`/api/templates/${encodeURIComponent(slot)}${qs}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function resetTemplate(slot: string, themeSlug?: string): Promise<TemplateView> {
+  const qs = themeSlug ? `?theme=${encodeURIComponent(themeSlug)}` : '';
+  return request<TemplateView>(`/api/templates/${encodeURIComponent(slot)}${qs}`, {
+    method: 'DELETE',
+  });
+}

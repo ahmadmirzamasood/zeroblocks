@@ -56,7 +56,7 @@ export function AdminLayout({
     { label: 'Pages', path: '/pages', icon: <IconLayers />, editorOnly: true },
     { label: 'Media', path: '/media', icon: <IconImage /> },
     { label: 'Menus', path: '/menus', icon: <IconMenu />, editorOnly: true },
-    { label: 'Themes', path: '/themes', icon: <IconPalette />, badge: 'P3' },
+    { label: 'Themes', path: '/themes', icon: <IconPalette />, editorOnly: true },
     { label: 'Plugins', path: '/plugins', icon: <IconPuzzle />, badge: 'P5' },
     { label: 'Users', path: '/users', icon: <IconUsers />, adminOnly: true },
     { label: 'Settings', path: '/settings', icon: <IconSettings />, adminOnly: true },
@@ -163,7 +163,7 @@ export function AdminLayout({
 
         {!collapsed && (
           <div className="border-t border-slate-200 p-3 text-xs text-slate-500">
-            ZeroBlocks CMS • Phase 2
+            ZeroBlocks CMS • Phase 3
           </div>
         )}
       </aside>

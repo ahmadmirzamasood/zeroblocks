@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "editor": "visual",
+  "content": [
+    {
+      "type": "site_header",
+      "props": {
+        "menu_location": "primary",
+        "show_tagline": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+<section class="zb-container zb-newsletter-section">
+  <div class="zb-newsletter-card">
+    <h2>{{propStr .Props "title" "Never miss an essay"}}</h2>
+    {{if propStr .Props "body" ""}}<p>{{propStr .Props "body" ""}}</p>{{end}}
+    {{if propStr .Props "button_label" ""}}<a class="zb-btn zb-btn-primary" href="{{safeURL (propStr .Props "button_url" "/rss.xml")}}">{{propStr .Props "button_label" ""}}</a>{{end}}
+  </div>
+</section>

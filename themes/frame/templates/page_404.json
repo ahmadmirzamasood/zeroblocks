@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "editor": "visual",
+  "content": [
+    {
+      "type": "hero",
+      "props": {
+        "eyebrow": "404",
+        "heading": "Frame not found",
+        "subheading": "The requested page is unavailable.",
+        "cta_label": "Back to Index",
+        "cta_url": "/",
+        "align": "center"
+      }
+    }
+  ]
+}

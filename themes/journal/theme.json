@@ -1,0 +1,66 @@
+{
+  "slug": "journal",
+  "name": "Journal",
+  "version": "1.0.0",
+  "author": "ZeroBlocks Team",
+  "description": "Warm, reader-first editorial theme crafted for essays, newsletters, and long-form publications.",
+  "screenshot": "screenshot.png",
+  "stylesheets": ["assets/theme.css"],
+  "tokens": {
+    "--color-bg": "#faf8f5",
+    "--color-surface": "#ffffff",
+    "--color-text": "#1c1917",
+    "--color-muted": "#57534e",
+    "--color-primary": "#9a3412",
+    "--color-accent": "#ea580c",
+    "--color-border": "#e7e5e4",
+    "--font-heading": "Georgia, 'Times New Roman', serif",
+    "--font-body": "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif",
+    "--radius": "0.5rem",
+    "--container-width": "72rem"
+  },
+  "menu_slots": [
+    { "id": "primary", "label": "Primary Navigation" },
+    { "id": "footer", "label": "Footer Navigation" }
+  ],
+  "presets": [
+    {
+      "id": "warm-paper",
+      "name": "Warm Paper",
+      "description": "Classic terracotta & newsprint editorial palette",
+      "tokens": {
+        "--color-bg": "#faf8f5",
+        "--color-surface": "#ffffff",
+        "--color-text": "#1c1917",
+        "--color-primary": "#9a3412",
+        "--color-accent": "#ea580c"
+      }
+    },
+    {
+      "id": "forest-ink",
+      "name": "Forest Ink",
+      "description": "Deep botanical green accents on crisp ivory",
+      "tokens": {
+        "--color-bg": "#f7faf7",
+        "--color-surface": "#ffffff",
+        "--color-text": "#14221a",
+        "--color-primary": "#166534",
+        "--color-accent": "#15803d"
+      }
+    },
+    {
+      "id": "midnight-folio",
+      "name": "Midnight Folio",
+      "description": "High-contrast dark reading mode",
+      "tokens": {
+        "--color-bg": "#111315",
+        "--color-surface": "#1a1d21",
+        "--color-text": "#f3f4f6",
+        "--color-muted": "#9ca3af",
+        "--color-primary": "#fb923c",
+        "--color-accent": "#fdba74",
+        "--color-border": "#2d3239"
+      }
+    }
+  ]
+}

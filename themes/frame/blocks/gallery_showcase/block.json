@@ -1,0 +1,15 @@
+{
+  "name": "gallery_showcase",
+  "label": "Gallery Showcase",
+  "category": "layout",
+  "description": "Minimalist two-column studio work highlight with project captions",
+  "fields": [
+    { "name": "heading", "label": "Section Heading", "type": "text", "default": "Selected Works" },
+    { "name": "work1_title", "label": "Project 1 Title", "type": "text", "default": "Architectural Monograph" },
+    { "name": "work1_meta", "label": "Project 1 Category", "type": "text", "default": "Editorial Design • 2026" },
+    { "name": "work1_url", "label": "Project 1 URL", "type": "url", "default": "/blog" },
+    { "name": "work2_title", "label": "Project 2 Title", "type": "text", "default": "Kinetic Type System" },
+    { "name": "work2_meta", "label": "Project 2 Category", "type": "text", "default": "Identity • 2026" },
+    { "name": "work2_url", "label": "Project 2 URL", "type": "url", "default": "/blog" }
+  ]
+}

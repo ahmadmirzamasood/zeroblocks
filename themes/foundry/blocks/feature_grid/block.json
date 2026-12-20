@@ -1,0 +1,15 @@
+{
+  "name": "feature_grid",
+  "label": "Feature Grid",
+  "category": "layout",
+  "description": "Three-column product capability highlight grid",
+  "fields": [
+    { "name": "heading", "label": "Section Heading", "type": "text", "default": "Built for speed and clarity" },
+    { "name": "item1_title", "label": "Feature 1 Title", "type": "text", "default": "Single Binary" },
+    { "name": "item1_desc", "label": "Feature 1 Description", "type": "textarea", "default": "Deploy anywhere with zero runtime dependencies and instant startup." },
+    { "name": "item2_title", "label": "Feature 2 Title", "type": "text", "default": "Server-Rendered HTML" },
+    { "name": "item2_desc", "label": "Feature 2 Description", "type": "textarea", "default": "Ship clean, accessible semantic HTML with zero builder JavaScript overhead." },
+    { "name": "item3_title", "label": "Feature 3 Title", "type": "text", "default": "Visual & Document Modes" },
+    { "name": "item3_desc", "label": "Feature 3 Description", "type": "textarea", "default": "Switch seamlessly between distraction-free writing and visual page composition." }
+  ]
+}

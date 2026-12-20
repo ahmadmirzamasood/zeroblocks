@@ -1,0 +1,8 @@
+<section class="zb-container zb-foundry-banner-wrap">
+  <div class="zb-foundry-banner">
+    {{if propStr .Props "badge" ""}}<span class="zb-badge">{{propStr .Props "badge" ""}}</span>{{end}}
+    <h2>{{propStr .Props "title" "Launch faster"}}</h2>
+    {{if propStr .Props "subtitle" ""}}<p>{{propStr .Props "subtitle" ""}}</p>{{end}}
+    {{if propStr .Props "cta_label" ""}}<a class="zb-btn zb-btn-primary" href="{{safeURL (propStr .Props "cta_url" "/blog")}}">{{propStr .Props "cta_label" ""}}</a>{{end}}
+  </div>
+</section>

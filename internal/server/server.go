@@ -18,6 +18,7 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/themes"
 )
 
 // Options configures the HTTP server.
@@ -29,6 +30,7 @@ type Options struct {
 	Settings *settings.Service
 	Content  *content.Service
 	Media    *media.Service
+	Themes   *themes.Service
 }
 
 // Server wraps the HTTP router and domain service dependencies.
@@ -41,6 +43,7 @@ type Server struct {
 	settings       *settings.Service
 	content        *content.Service
 	media          *media.Service
+	themes         *themes.Service
 	feeds          *feedCache
 	trustedProxies []*net.IPNet
 	corsOrigins    map[string]bool
@@ -90,6 +93,7 @@ func New(opts Options) (*Server, error) {
 		settings:       opts.Settings,
 		content:        opts.Content,
 		media:          opts.Media,
+		themes:         opts.Themes,
 		feeds:          newFeedCache(),
 		trustedProxies: auth.ParseTrustedProxies(opts.Config.TrustedProxies),
 		corsOrigins:    corsMap,
@@ -200,6 +204,26 @@ func (s *Server) registerRoutes() {
 						mr.Delete("/{id}", s.handleDeleteMedia)
 					})
 				}
+
+				if s.themes != nil {
+					pr.Route("/themes", func(tr chi.Router) {
+						tr.Get("/", s.handleListThemes)
+						tr.Post("/import", s.handleImportThemeZip)
+						tr.Get("/{slug}", s.handleGetTheme)
+						tr.Post("/{slug}/activate", s.handleActivateTheme)
+						tr.Get("/{slug}/tokens", s.handleGetThemeTokens)
+						tr.Put("/{slug}/tokens", s.handleUpdateThemeTokens)
+						tr.Get("/{slug}/export", s.handleExportThemeZip)
+						tr.Delete("/{slug}", s.handleDeleteTheme)
+					})
+
+					pr.Route("/templates", func(tr chi.Router) {
+						tr.Get("/", s.handleListTemplates)
+						tr.Get("/{slot}", s.handleGetTemplate)
+						tr.Put("/{slot}", s.handleUpsertTemplate)
+						tr.Delete("/{slot}", s.handleResetTemplate)
+					})
+				}
 			})
 		}
 
@@ -213,7 +237,18 @@ func (s *Server) registerRoutes() {
 	s.router.Get("/rss.xml", s.handleRSSXML)
 	s.router.Get("/media/*", s.handleServeMedia)
 
-	s.router.Handle("/*", s.adminHandler())
+	if s.themes != nil {
+		s.router.Get("/themes/{slug}/*", s.handleServeThemeAsset)
+		adminH := s.adminHandler()
+		s.router.Handle("/admin", adminH)
+		s.router.Handle("/admin/*", adminH)
+		s.router.Handle("/setup", adminH)
+		s.router.Handle("/login", adminH)
+		s.router.Handle("/assets/*", adminH)
+		s.router.Get("/*", s.handlePublicSSR)
+	} else {
+		s.router.Handle("/*", s.adminHandler())
+	}
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -273,7 +308,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:")
 		if r.TLS != nil || s.cfg.SecureCookies {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}

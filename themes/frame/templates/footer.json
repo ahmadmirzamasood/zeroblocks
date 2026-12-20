@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "editor": "visual",
+  "content": [
+    {
+      "type": "site_footer",
+      "props": {
+        "menu_location": "footer",
+        "show_rss": true
+      }
+    }
+  ]
+}

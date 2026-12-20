@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "editor": "visual",
+  "content": [
+    {
+      "type": "hero",
+      "props": {
+        "eyebrow": "404",
+        "heading": "Page not found",
+        "subheading": "We couldn't find the route you requested.",
+        "cta_label": "Go to Homepage",
+        "cta_url": "/",
+        "align": "center"
+      }
+    }
+  ]
+}

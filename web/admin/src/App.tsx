@@ -16,6 +16,7 @@ import { MenusPage } from './pages/MenusPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupWizardPage } from './pages/SetupWizardPage';
+import { ThemesPage } from './pages/ThemesPage';
 import { UsersPage } from './pages/UsersPage';
 
 type BootState = 'loading' | 'setup' | 'unauthenticated' | 'authenticated';
@@ -29,6 +30,14 @@ function normalizePath(pathname: string): string {
     : pathname;
 }
 
+function toBrowserPath(routePath: string): string {
+  const norm = normalizePath(routePath);
+  if (window.location.pathname.startsWith('/admin')) {
+    return norm === '/' ? '/admin/' : `/admin${norm}`;
+  }
+  return norm;
+}
+
 export function App() {
   const [bootState, setBootState] = useState<BootState>('loading');
   const [user, setUser] = useState<UserView | null>(null);
@@ -40,10 +49,11 @@ export function App() {
 
   const navigate = useCallback((path: string, replace = false) => {
     const next = normalizePath(path);
+    const browserPath = toBrowserPath(next);
     if (replace) {
-      window.history.replaceState(null, '', next);
-    } else if (window.location.pathname !== next) {
-      window.history.pushState(null, '', next);
+      window.history.replaceState(null, '', browserPath);
+    } else if (window.location.pathname !== browserPath) {
+      window.history.pushState(null, '', browserPath);
     }
     setCurrentPath(next);
   }, []);
@@ -182,7 +192,8 @@ export function App() {
         if (user.role !== 'admin' && user.role !== 'editor') return <AccessDenied />;
         return <MenusPage />;
       case '/themes':
-        return <ComingSoon title="Themes & Visual Editor" phase="Phase 3" />;
+        if (user.role !== 'admin' && user.role !== 'editor') return <AccessDenied />;
+        return <ThemesPage user={user} />;
       case '/plugins':
         return <ComingSoon title="WASM Plugins" phase="Phase 5" />;
       default:

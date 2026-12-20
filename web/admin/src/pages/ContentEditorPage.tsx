@@ -6,6 +6,7 @@ import {
   getContent,
   listRevisions,
   listTerms,
+  listThemes,
   restoreRevision,
   saveRevision,
   updateContent,
@@ -16,9 +17,11 @@ import {
   type RevisionView,
   type SEOConfig,
   type TermView,
+  type ThemeView,
   type UserView,
 } from '../lib/api';
 import { MediaPickerModal } from '../components/MediaPickerModal';
+import { PuckVisualEditor } from '../components/PuckVisualEditor';
 import { TiptapEditor } from '../components/TiptapEditor';
 
 export interface ContentEditorPageProps {
@@ -69,6 +72,8 @@ export function ContentEditorPage({
   const [slug, setSlug] = useState('');
   const [excerpt, setExcerpt] = useState('');
   const [status, setStatus] = useState<ContentStatus>('draft');
+  const [editorMode, setEditorMode] = useState<'document' | 'visual'>('document');
+  const [activeTheme, setActiveTheme] = useState<ThemeView | null>(null);
   const [publishedAt, setPublishedAt] = useState('');
   const [layout, setLayout] = useState<CanonicalLayout>(defaultLayout);
   const [seo, setSEO] = useState<SEOConfig>(defaultSEO);
@@ -89,8 +94,18 @@ export function ContentEditorPage({
   const loadItem = useCallback(async () => {
     setError('');
     try {
-      const termsList = type === 'post' ? await listTerms() : [];
+      const [termsList, themesRes] = await Promise.all([
+        type === 'post' ? listTerms() : Promise.resolve([]),
+        listThemes().catch(() => null),
+      ]);
       setTerms(termsList);
+      if (themesRes) {
+        const found =
+          themesRes.themes.find((t) => t.slug === themesRes.active_theme) ??
+          themesRes.themes[0] ??
+          null;
+        setActiveTheme(found);
+      }
 
       if (!isNew && contentId) {
         setLoading(true);
@@ -102,6 +117,7 @@ export function ContentEditorPage({
         setSlug(item.slug);
         setExcerpt(item.excerpt);
         setStatus(item.status);
+        setEditorMode(item.editor_mode === 'visual' ? 'visual' : 'document');
         setPublishedAt(toLocalDateTimeInput(item.published_at));
         setLayout(item.layout ?? defaultLayout);
         setSEO(item.seo ?? defaultSEO);
@@ -121,12 +137,13 @@ export function ContentEditorPage({
     void loadItem();
   }, [loadItem]);
 
-  async function handleSave(overrideStatus?: ContentStatus) {
+  async function handleSave(overrideStatus?: ContentStatus, overrideLayout?: CanonicalLayout) {
     if (!title.trim()) {
       setError('Title is required.');
       return;
     }
     const nextStatus = overrideStatus ?? status;
+    const nextLayout = overrideLayout ?? layout;
     const pubISO = publishedAt ? new Date(publishedAt).toISOString() : null;
     if (nextStatus === 'scheduled' && !pubISO) {
       setError('Choose a publish date & time when scheduling.');
@@ -145,8 +162,8 @@ export function ContentEditorPage({
           slug: slug.trim() || undefined,
           excerpt: excerpt.trim(),
           status: nextStatus,
-          editor_mode: 'document',
-          layout,
+          editor_mode: editorMode,
+          layout: nextLayout,
           seo,
           featured_media_id: featuredMediaID,
           term_ids: selectedTerms,
@@ -160,8 +177,8 @@ export function ContentEditorPage({
           slug: slug.trim() || undefined,
           excerpt: excerpt.trim(),
           status: nextStatus,
-          editor_mode: 'document',
-          layout,
+          editor_mode: editorMode,
+          layout: nextLayout,
           seo,
           featured_media_id: featuredMediaID,
           term_ids: selectedTerms,
@@ -276,6 +293,30 @@ export function ContentEditorPage({
         </div>
 
         <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setEditorMode('document')}
+              className={`rounded-md px-2.5 py-1 font-medium transition ${
+                editorMode === 'document'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Document
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditorMode('visual')}
+              className={`rounded-md px-2.5 py-1 font-medium transition ${
+                editorMode === 'visual'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Visual Builder
+            </button>
+          </div>
           {!isNew && (
             <button
               type="button"
@@ -342,11 +383,25 @@ export function ContentEditorPage({
             </div>
           </div>
 
-          <TiptapEditor
-            value={layout}
-            onChange={setLayout}
-            revisionKey={revisionKey}
-          />
+          {editorMode === 'visual' && activeTheme ? (
+            <PuckVisualEditor
+              title={title || `Untitled ${labelSingular}`}
+              theme={activeTheme}
+              initialLayout={layout}
+              saving={saving}
+              onChange={(nextLayout) => setLayout(nextLayout)}
+              onSave={(nextLayout) => {
+                setLayout(nextLayout);
+                return handleSave(undefined, nextLayout);
+              }}
+            />
+          ) : (
+            <TiptapEditor
+              value={layout}
+              onChange={setLayout}
+              revisionKey={revisionKey}
+            />
+          )}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4">
             <label className="mb-1.5 block text-xs font-semibold text-slate-700">

@@ -1,0 +1,19 @@
+<section class="zb-container zb-frame-showcase">
+  {{if propStr .Props "heading" ""}}<h2 class="zb-frame-section-label">{{propStr .Props "heading" ""}}</h2>{{end}}
+  <div class="zb-frame-grid">
+    <a class="zb-frame-tile" href="{{safeURL (propStr .Props "work1_url" "/blog")}}">
+      <div class="zb-frame-canvas" aria-hidden="true">01</div>
+      <div class="zb-frame-tile-meta">
+        <h3>{{propStr .Props "work1_title" "Project One"}}</h3>
+        <span>{{propStr .Props "work1_meta" ""}}</span>
+      </div>
+    </a>
+    <a class="zb-frame-tile" href="{{safeURL (propStr .Props "work2_url" "/blog")}}">
+      <div class="zb-frame-canvas" aria-hidden="true">02</div>
+      <div class="zb-frame-tile-meta">
+        <h3>{{propStr .Props "work2_title" "Project Two"}}</h3>
+        <span>{{propStr .Props "work2_meta" ""}}</span>
+      </div>
+    </a>
+  </div>
+</section>
