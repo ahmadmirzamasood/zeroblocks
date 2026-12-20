@@ -70,6 +70,19 @@ func (s *Service) GetPublicSiteInfo(ctx context.Context) (PublicSiteInfo, error)
 	return info, nil
 }
 
+// IsSearchIndexPublic reports whether search engines are allowed to index the site (defaults to true).
+func (s *Service) IsSearchIndexPublic(ctx context.Context) bool {
+	row, err := s.store.GetSetting(ctx, "search_index_public")
+	if err != nil {
+		return true
+	}
+	var allowed bool
+	if err := json.Unmarshal([]byte(row.ValueJSON), &allowed); err != nil {
+		return true
+	}
+	return allowed
+}
+
 // GetAll returns all settings grouped by tab name, merged with defaults (Admin only).
 func (s *Service) GetAll(ctx context.Context, actor *auth.Principal) (map[string]map[string]any, error) {
 	if err := auth.RequireMinRole(actor, auth.RoleAdmin); err != nil {

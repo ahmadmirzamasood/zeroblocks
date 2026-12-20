@@ -24,14 +24,14 @@ Track implementation progress phase by phase. Complete each phase on focused fea
 - [x] Add unit & integration tests covering setup lockout, auth cookies, CSRF rejection, RBAC enforcement, and rate limiting.
 
 ## Phase 2: Content Engine & Media Library
-- [ ] Add migrations for `contents`, `content_revisions`, `terms`, `content_terms`, `menus`, `media`, and `redirects`.
-- [ ] Build Posts & Pages CRUD (`draft`, `pending`, `scheduled`, `published`, `trash`), slug uniqueness, SEO fields, Categories (hierarchical), Tags (flat), and nested Menus.
-- [ ] Implement background publish scheduler goroutine (30s tick) for `scheduled` items.
-- [ ] Implement `content_revisions` autosave snapshots and one-click restore.
-- [ ] Build `internal/media`: magic-byte MIME sniffing, upload size caps, SVG sanitization, pure-Go WebP/JPEG thumbnail generation, and `StorageProvider` (Local FS + Cloudflare R2/S3).
-- [ ] Add `/sitemap.xml`, `/robots.txt`, and `/rss.xml` endpoints with caching.
-- [ ] Build Admin UI: Posts/Pages tables (search/filter/bulk actions), Tiptap block editor, SEO & Revisions sidebar, Media Library + picker modal, and Menu editor.
-- [ ] Add tests for spoofed upload rejection, RBAC ownership rules, scheduler publishing, slug uniqueness, and revision rollback.
+- [x] Add migrations for `contents`, `content_revisions`, `terms`, `content_terms`, `menus`, `media`, and `redirects`.
+- [x] Build Posts & Pages CRUD (`draft`, `pending`, `scheduled`, `published`, `trash`), slug uniqueness, SEO fields, Categories (hierarchical), Tags (flat), and nested Menus.
+- [x] Implement background publish scheduler goroutine (30s tick) for `scheduled` items.
+- [x] Implement `content_revisions` autosave snapshots and one-click restore.
+- [x] Build `internal/media`: magic-byte MIME sniffing, upload size caps, SVG sanitization, pure-Go WebP/JPEG thumbnail generation, and `StorageProvider` (Local FS + Cloudflare R2/S3).
+- [x] Add `/sitemap.xml`, `/robots.txt`, and `/rss.xml` endpoints with caching.
+- [x] Build Admin UI: Posts/Pages tables (search/filter/bulk actions), Tiptap block editor, SEO & Revisions sidebar, Media Library + picker modal, and Menu editor.
+- [x] Add tests for spoofed upload rejection, RBAC ownership rules, scheduler publishing, slug uniqueness, and revision rollback.
 
 ## Phase 3: Theme Engine, Default Themes & Visual Layout Editor
 - [ ] Implement `internal/themes` loader for `theme.json` (metadata, CSS variable tokens, menu slots, presets) and custom blocks (`blocks/<name>/block.json` + `render.html`).

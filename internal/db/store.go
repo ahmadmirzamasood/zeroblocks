@@ -113,6 +113,51 @@ type Store interface {
 	// Audit Logs
 	CreateAuditLog(ctx context.Context, entry AuditLog) error
 	ListAuditLogs(ctx context.Context, limit int) ([]AuditLog, error)
+
+	// Contents
+	CreateContent(ctx context.Context, c Content, termIDs []string) error
+	GetContentByID(ctx context.Context, id string) (Content, error)
+	GetContentBySlug(ctx context.Context, contentType, slug string) (Content, error)
+	ListContents(ctx context.Context, filter ContentFilter) ([]Content, int, error)
+	UpdateContent(ctx context.Context, c Content, termIDs []string) error
+	UpdateContentStatus(ctx context.Context, id, status string, publishedAt *time.Time, updatedAt time.Time) error
+	DeleteContent(ctx context.Context, id string) error
+	PublishDueScheduledContents(ctx context.Context, now time.Time) (int, error)
+	ListPublishedContents(ctx context.Context, contentType string, limit int) ([]Content, error)
+	ListContentTermIDs(ctx context.Context, contentID string) ([]string, error)
+	ListContentTermIDsBatch(ctx context.Context, contentIDs []string) (map[string][]string, error)
+
+	// Content Revisions
+	CreateContentRevision(ctx context.Context, rev ContentRevision) error
+	ListContentRevisions(ctx context.Context, contentID string, limit int) ([]ContentRevision, error)
+	GetContentRevision(ctx context.Context, id string) (ContentRevision, error)
+
+	// Terms
+	CreateTerm(ctx context.Context, t Term) error
+	GetTermByID(ctx context.Context, id string) (Term, error)
+	ListTerms(ctx context.Context, taxonomy string) ([]Term, error)
+	UpdateTerm(ctx context.Context, t Term) error
+	DeleteTerm(ctx context.Context, id string) error
+
+	// Menus
+	UpsertMenu(ctx context.Context, m Menu) error
+	GetMenuByLocation(ctx context.Context, location string) (Menu, error)
+	GetMenuByID(ctx context.Context, id string) (Menu, error)
+	ListMenus(ctx context.Context) ([]Menu, error)
+	DeleteMenu(ctx context.Context, id string) error
+
+	// Media
+	CreateMedia(ctx context.Context, m Media) error
+	GetMediaByID(ctx context.Context, id string) (Media, error)
+	GetMediaByStorageKey(ctx context.Context, key string) (Media, error)
+	ListMedia(ctx context.Context, filter MediaFilter) ([]Media, int, error)
+	UpdateMediaMeta(ctx context.Context, id, altText string, updatedAt time.Time) error
+	DeleteMedia(ctx context.Context, id string) error
+
+	// Redirects
+	CreateRedirect(ctx context.Context, r Redirect) error
+	ListRedirects(ctx context.Context) ([]Redirect, error)
+	DeleteRedirect(ctx context.Context, id string) error
 }
 
 // SQLStore implements Store on top of *DB (SQLite or PostgreSQL).

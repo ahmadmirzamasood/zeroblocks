@@ -15,6 +15,8 @@ import (
 
 	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/config"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 )
 
@@ -25,6 +27,8 @@ type Options struct {
 	Logger   *slog.Logger
 	Auth     *auth.Service
 	Settings *settings.Service
+	Content  *content.Service
+	Media    *media.Service
 }
 
 // Server wraps the HTTP router and domain service dependencies.
@@ -35,6 +39,9 @@ type Server struct {
 	logger         *slog.Logger
 	auth           *auth.Service
 	settings       *settings.Service
+	content        *content.Service
+	media          *media.Service
+	feeds          *feedCache
 	trustedProxies []*net.IPNet
 	corsOrigins    map[string]bool
 }
@@ -81,6 +88,9 @@ func New(opts Options) (*Server, error) {
 		logger:         logger,
 		auth:           opts.Auth,
 		settings:       opts.Settings,
+		content:        opts.Content,
+		media:          opts.Media,
+		feeds:          newFeedCache(),
 		trustedProxies: auth.ParseTrustedProxies(opts.Config.TrustedProxies),
 		corsOrigins:    corsMap,
 	}
@@ -153,6 +163,43 @@ func (s *Server) registerRoutes() {
 						ar.Put("/settings/{group}", s.handleUpdateSettings)
 					}
 				})
+
+				if s.content != nil {
+					pr.Route("/contents", func(cr chi.Router) {
+						cr.Get("/", s.handleListContents)
+						cr.Post("/", s.handleCreateContent)
+						cr.Post("/bulk", s.handleBulkContentAction)
+						cr.Get("/{id}", s.handleGetContent)
+						cr.Put("/{id}", s.handleUpdateContent)
+						cr.Delete("/{id}", s.handleDeleteContent)
+						cr.Get("/{id}/revisions", s.handleListRevisions)
+						cr.Post("/{id}/revisions", s.handleCreateRevision)
+						cr.Post("/{id}/revisions/{revID}/restore", s.handleRestoreRevision)
+					})
+
+					pr.Route("/terms", func(tr chi.Router) {
+						tr.Get("/", s.handleListTerms)
+						tr.Post("/", s.handleCreateTerm)
+						tr.Put("/{id}", s.handleUpdateTerm)
+						tr.Delete("/{id}", s.handleDeleteTerm)
+					})
+
+					pr.Route("/menus", func(mr chi.Router) {
+						mr.Get("/", s.handleListMenus)
+						mr.Put("/", s.handleUpsertMenu)
+						mr.Delete("/{id}", s.handleDeleteMenu)
+					})
+				}
+
+				if s.media != nil {
+					pr.Route("/media", func(mr chi.Router) {
+						mr.Get("/", s.handleListMedia)
+						mr.Post("/", s.handleUploadMedia)
+						mr.Get("/{id}", s.handleGetMedia)
+						mr.Patch("/{id}", s.handleUpdateMedia)
+						mr.Delete("/{id}", s.handleDeleteMedia)
+					})
+				}
 			})
 		}
 
@@ -160,6 +207,11 @@ func (s *Server) registerRoutes() {
 			writeError(w, http.StatusNotFound, "not_found", "endpoint not found")
 		})
 	})
+
+	s.router.Get("/sitemap.xml", s.handleSitemapXML)
+	s.router.Get("/robots.txt", s.handleRobotsTXT)
+	s.router.Get("/rss.xml", s.handleRSSXML)
+	s.router.Get("/media/*", s.handleServeMedia)
 
 	s.router.Handle("/*", s.adminHandler())
 }
@@ -221,7 +273,7 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'")
 		if r.TLS != nil || s.cfg.SecureCookies {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}

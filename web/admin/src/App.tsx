@@ -7,8 +7,12 @@ import {
   type AuthResponse,
   type UserView,
 } from './lib/api';
+import { ContentEditorPage } from './pages/ContentEditorPage';
+import { ContentListPage } from './pages/ContentListPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
+import { MediaLibraryPage } from './pages/MediaLibraryPage';
+import { MenusPage } from './pages/MenusPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupWizardPage } from './pages/SetupWizardPage';
@@ -166,16 +170,32 @@ export function App() {
           />
         );
       case '/posts':
-        return <ComingSoon title="Posts" phase="Phase 2" />;
+        if (user.role === 'subscriber') return <AccessDenied />;
+        return <ContentListPage type="post" user={user} onNavigate={navigate} />;
       case '/pages':
-        return <ComingSoon title="Pages" phase="Phase 2" />;
+        if (user.role !== 'admin' && user.role !== 'editor') return <AccessDenied />;
+        return <ContentListPage type="page" user={user} onNavigate={navigate} />;
       case '/media':
-        return <ComingSoon title="Media Library" phase="Phase 2" />;
+        if (user.role === 'subscriber') return <AccessDenied />;
+        return <MediaLibraryPage user={user} />;
+      case '/menus':
+        if (user.role !== 'admin' && user.role !== 'editor') return <AccessDenied />;
+        return <MenusPage />;
       case '/themes':
         return <ComingSoon title="Themes & Visual Editor" phase="Phase 3" />;
       case '/plugins':
         return <ComingSoon title="WASM Plugins" phase="Phase 5" />;
       default:
+        if (currentPath.startsWith('/posts/')) {
+          if (user.role === 'subscriber') return <AccessDenied />;
+          const id = currentPath.slice('/posts/'.length);
+          return <ContentEditorPage type="post" contentId={id} user={user} onNavigate={navigate} />;
+        }
+        if (currentPath.startsWith('/pages/')) {
+          if (user.role !== 'admin' && user.role !== 'editor') return <AccessDenied />;
+          const id = currentPath.slice('/pages/'.length);
+          return <ContentEditorPage type="page" contentId={id} user={user} onNavigate={navigate} />;
+        }
         return (
           <DashboardPage
             user={user}
