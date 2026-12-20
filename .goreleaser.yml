@@ -1,0 +1,131 @@
+version: 2
+
+project_name: zeroblocks
+
+before:
+  hooks:
+    - npm --prefix web/admin run build
+
+builds:
+  - id: zeroblocks
+    main: ./cmd/zeroblocks
+    binary: zeroblocks
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/ahmadmirzamasood/zeroblocks/internal/config.Version={{.Version}}
+      - -X github.com/ahmadmirzamasood/zeroblocks/internal/config.Commit={{.ShortCommit}}
+      - -X github.com/ahmadmirzamasood/zeroblocks/internal/config.BuildDate={{.Date}}
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: zeroblocks
+    ids:
+      - zeroblocks
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    formats:
+      - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - LICENSE
+      - Security.md
+      - deploy/docker-compose.yml
+      - deploy/Caddyfile
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-next"
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "Merge pull request"
+      - "Merge branch"
+
+dockers:
+  - id: zeroblocks-amd64
+    ids:
+      - zeroblocks
+    goos: linux
+    goarch: amd64
+    use: buildx
+    dockerfile: deploy/Dockerfile.goreleaser
+    image_templates:
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:{{ .Version }}-amd64"
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:v{{ .Major }}.{{ .Minor }}-amd64"
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:latest-amd64"
+    build_flag_templates:
+      - "--pull"
+      - "--platform=linux/amd64"
+      - "--label=org.opencontainers.image.title={{ .ProjectName }}"
+      - "--label=org.opencontainers.image.description=Single-binary Go web CMS"
+      - "--label=org.opencontainers.image.url=https://github.com/ahmadmirzamasood/zeroblocks"
+      - "--label=org.opencontainers.image.source=https://github.com/ahmadmirzamasood/zeroblocks"
+      - "--label=org.opencontainers.image.version={{ .Version }}"
+      - "--label=org.opencontainers.image.revision={{ .FullCommit }}"
+      - "--label=org.opencontainers.image.created={{ .Date }}"
+      - "--label=org.opencontainers.image.licenses=MIT"
+
+  - id: zeroblocks-arm64
+    ids:
+      - zeroblocks
+    goos: linux
+    goarch: arm64
+    use: buildx
+    dockerfile: deploy/Dockerfile.goreleaser
+    image_templates:
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:{{ .Version }}-arm64"
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:v{{ .Major }}.{{ .Minor }}-arm64"
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:latest-arm64"
+    build_flag_templates:
+      - "--pull"
+      - "--platform=linux/arm64"
+      - "--label=org.opencontainers.image.title={{ .ProjectName }}"
+      - "--label=org.opencontainers.image.description=Single-binary Go web CMS"
+      - "--label=org.opencontainers.image.url=https://github.com/ahmadmirzamasood/zeroblocks"
+      - "--label=org.opencontainers.image.source=https://github.com/ahmadmirzamasood/zeroblocks"
+      - "--label=org.opencontainers.image.version={{ .Version }}"
+      - "--label=org.opencontainers.image.revision={{ .FullCommit }}"
+      - "--label=org.opencontainers.image.created={{ .Date }}"
+      - "--label=org.opencontainers.image.licenses=MIT"
+
+docker_manifests:
+  - name_template: "ghcr.io/ahmadmirzamasood/zeroblocks:{{ .Version }}"
+    image_templates:
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:{{ .Version }}-amd64"
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:{{ .Version }}-arm64"
+  - name_template: "ghcr.io/ahmadmirzamasood/zeroblocks:v{{ .Major }}.{{ .Minor }}"
+    image_templates:
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:v{{ .Major }}.{{ .Minor }}-amd64"
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:v{{ .Major }}.{{ .Minor }}-arm64"
+  - name_template: "ghcr.io/ahmadmirzamasood/zeroblocks:latest"
+    image_templates:
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:latest-amd64"
+      - "ghcr.io/ahmadmirzamasood/zeroblocks:latest-arm64"
+
+release:
+  github:
+    owner: ahmadmirzamasood
+    name: zeroblocks
+  draft: false
+  prerelease: auto

@@ -1,0 +1,10 @@
+# Minimal distroless runtime image used by GoReleaser for multi-arch ghcr.io builds.
+FROM gcr.io/distroless/static-debian12:nonroot
+
+COPY zeroblocks /usr/local/bin/zeroblocks
+
+EXPOSE 8080
+USER nonroot:nonroot
+
+ENTRYPOINT ["/usr/local/bin/zeroblocks"]
+CMD ["serve"]

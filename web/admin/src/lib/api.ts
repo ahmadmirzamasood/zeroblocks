@@ -1210,3 +1210,18 @@ export async function listAuditLogs(params?: {
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   return request<{ items: AuditLogView[]; total: number }>(`/api/admin/audit-logs${suffix}`);
 }
+
+export interface UpdateStatusResponse {
+  current_version: string;
+  latest_version?: string;
+  update_available: boolean;
+  release_url?: string;
+  published_at?: string;
+  checked_at: string;
+  disabled?: boolean;
+  error?: string;
+}
+
+export async function getUpdateStatus(signal?: AbortSignal): Promise<UpdateStatusResponse> {
+  return request<UpdateStatusResponse>('/api/admin/updates', { signal });
+}
