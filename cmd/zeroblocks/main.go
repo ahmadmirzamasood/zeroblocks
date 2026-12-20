@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,8 +12,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/config"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/server"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 	adminweb "github.com/ahmadmirzamasood/zeroblocks/web/admin"
 )
 
@@ -45,22 +47,61 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 func runServe(args []string, stdout, stderr io.Writer) int {
-	cfg := config.Load()
-
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	addr := fs.String("addr", cfg.Addr, "HTTP listen address (e.g. :8080)")
-	if err := fs.Parse(args); err != nil {
+	cfg, err := config.ParseFlags(args, stderr)
+	if err != nil {
 		return 2
 	}
-	cfg.Addr = *addr
 
 	logger := slog.New(slog.NewTextHandler(stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	database, err := db.Open(ctx, cfg)
+	if err != nil {
+		logger.Error("failed to initialize database", "error", err)
+		return 1
+	}
+	defer func() {
+		if closeErr := database.Close(); closeErr != nil {
+			logger.Error("failed to close database", "error", closeErr)
+		}
+	}()
+
+	masterKey, err := auth.LoadOrCreateMasterKey(cfg.MasterKey, cfg.DataDir)
+	if err != nil {
+		logger.Error("failed to load master key", "error", err)
+		return 1
+	}
+	secretBox, err := auth.NewSecretBox(masterKey)
+	if err != nil {
+		logger.Error("failed to initialize secret encryption", "error", err)
+		return 1
+	}
+
+	store := db.NewStore(database)
+	authSvc, err := auth.NewService(auth.ServiceOptions{
+		Store:         store,
+		SecretBox:     secretBox,
+		SessionTTL:    cfg.SessionTTL,
+		SecureCookies: cfg.SecureCookies,
+	})
+	if err != nil {
+		logger.Error("failed to initialize auth service", "error", err)
+		return 1
+	}
+
+	settingsSvc, err := settings.NewService(store)
+	if err != nil {
+		logger.Error("failed to initialize settings service", "error", err)
+		return 1
+	}
 
 	srv, err := server.New(server.Options{
-		Config:  cfg,
-		AdminFS: adminweb.DistFS,
-		Logger:  logger,
+		Config:   cfg,
+		AdminFS:  adminweb.DistFS,
+		Logger:   logger,
+		Auth:     authSvc,
+		Settings: settingsSvc,
 	})
 	if err != nil {
 		logger.Error("failed to initialize server", "error", err)
@@ -76,12 +117,9 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	errCh := make(chan error, 1)
 	go func() {
-		logger.Info("starting zeroblocks server", "addr", cfg.Addr, "version", config.Version)
+		logger.Info("starting zeroblocks server", "addr", cfg.Addr, "db", database.Dialect(), "version", config.Version)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -114,6 +152,6 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "  zeroblocks <command> [flags]")
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "Commands:")
-	_, _ = fmt.Fprintln(w, "  serve     Start the HTTP server")
+	_, _ = fmt.Fprintln(w, "  serve     Start the HTTP server (--port, --data-dir, --database-url)")
 	_, _ = fmt.Fprintln(w, "  version   Print build version information")
 }
