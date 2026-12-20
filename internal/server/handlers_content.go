@@ -1,9 +1,11 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -242,6 +244,87 @@ func (s *Server) handleUpsertMenu(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"menu": menu})
+}
+
+func (s *Server) handlePreviewContent(w http.ResponseWriter, r *http.Request) {
+	p, ok := auth.PrincipalFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+		return
+	}
+	if s.themes == nil {
+		writeError(w, http.StatusServiceUnavailable, "themes_unavailable", "theme renderer is not configured")
+		return
+	}
+
+	var req struct {
+		Type            string          `json:"type"`
+		Title           string          `json:"title"`
+		Slug            string          `json:"slug"`
+		Excerpt         string          `json:"excerpt"`
+		EditorMode      string          `json:"editor_mode"`
+		Layout          json.RawMessage `json:"layout"`
+		SEO             json.RawMessage `json:"seo"`
+		FeaturedMediaID string          `json:"featured_media_id"`
+	}
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+
+	contentType := strings.TrimSpace(req.Type)
+	if contentType != content.TypePost && contentType != content.TypePage {
+		contentType = content.TypePage
+	}
+	editorMode := strings.TrimSpace(req.EditorMode)
+	if editorMode != content.EditorVisual {
+		editorMode = content.EditorDocument
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = "Untitled Preview"
+	}
+	slug := strings.TrimSpace(req.Slug)
+	if slug == "" {
+		slug = "preview"
+	}
+
+	layoutJSON := "{}"
+	if len(req.Layout) > 0 {
+		layoutJSON = string(req.Layout)
+	}
+	seoJSON := "{}"
+	if len(req.SEO) > 0 {
+		seoJSON = string(req.SEO)
+	}
+
+	now := time.Now().UTC()
+	previewItem := db.Content{
+		Type:            contentType,
+		Title:           title,
+		Slug:            slug,
+		Excerpt:         strings.TrimSpace(req.Excerpt),
+		Status:          content.StatusDraft,
+		EditorMode:      editorMode,
+		LayoutJSON:      layoutJSON,
+		SEOJSON:         seoJSON,
+		AuthorID:        p.User.ID,
+		FeaturedMediaID: strings.TrimSpace(req.FeaturedMediaID),
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+
+	htmlBytes, err := s.themes.RenderContentPreview(r.Context(), previewItem)
+	if err != nil {
+		s.logger.Error("rendering content preview", "error", err)
+		writeError(w, http.StatusInternalServerError, "preview_failed", "failed to render preview")
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	// #nosec G705 -- rendered through auto-escaped Go html/template and bluemonday-sanitized content renderer.
+	_, _ = w.Write(htmlBytes)
 }
 
 func (s *Server) handleDeleteMenu(w http.ResponseWriter, r *http.Request) {

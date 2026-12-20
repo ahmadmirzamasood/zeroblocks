@@ -497,6 +497,48 @@ export async function createContent(payload: {
   return res.item;
 }
 
+export async function previewContent(payload: {
+  type: ContentType;
+  slug?: string;
+  title: string;
+  excerpt?: string;
+  editor_mode?: 'document' | 'visual';
+  layout?: CanonicalLayout;
+  seo?: SEOConfig;
+  featured_media_id?: string;
+}): Promise<string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'text/html',
+  };
+  const csrf = getCSRFToken();
+  if (csrf) {
+    headers['X-CSRF-Token'] = csrf;
+  }
+
+  const response = await fetch('/api/contents/preview', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers,
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    let code = 'preview_failed';
+    let message = `Preview failed with status ${response.status}`;
+    try {
+      const body = (await response.json()) as Partial<ApiErrorBody>;
+      if (body.error?.code) code = body.error.code;
+      if (body.error?.message) message = body.error.message;
+    } catch {
+      // non-JSON error
+    }
+    throw new ApiError(response.status, code, message);
+  }
+
+  return response.text();
+}
+
 export async function updateContent(
   id: string,
   payload: {

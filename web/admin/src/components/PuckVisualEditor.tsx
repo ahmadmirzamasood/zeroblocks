@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   Puck,
   type Config,
@@ -15,7 +15,13 @@ export interface PuckVisualEditorProps {
   theme: ThemeView;
   initialLayout: CanonicalLayout;
   saving?: boolean;
+  fullScreen?: boolean;
+  status?: string;
+  canPublish?: boolean;
+  previewing?: boolean;
   onSave: (layout: CanonicalLayout) => Promise<void> | void;
+  onPublish?: (layout: CanonicalLayout) => Promise<void> | void;
+  onPreview?: () => void;
   onChange?: (layout: CanonicalLayout) => void;
   onTokensUpdated?: (tokens: Record<string, string>) => void;
   onClose?: () => void;
@@ -355,7 +361,13 @@ export function PuckVisualEditor({
   theme,
   initialLayout,
   saving = false,
+  fullScreen = false,
+  status,
+  canPublish = false,
+  previewing = false,
   onSave,
+  onPublish,
+  onPreview,
   onChange,
   onTokensUpdated,
   onClose,
@@ -363,6 +375,7 @@ export function PuckVisualEditor({
   const [tokens, setTokens] = useState<Record<string, string>>(() => ({ ...theme.tokens }));
   const [tokensOpen, setTokensOpen] = useState(false);
   const [initialData] = useState<Data>(() => canonicalToPuckData(initialLayout));
+  const latestDataRef = useRef<Data>(initialData);
 
   const puckConfig = useMemo<Config>(() => {
     const components: Config['components'] = {};
@@ -410,21 +423,32 @@ export function PuckVisualEditor({
     };
   }, [theme.blocks, tokens]);
 
+  const containerClass = fullScreen
+    ? 'fixed inset-0 z-40 flex flex-col overflow-hidden bg-white'
+    : 'flex h-[calc(100vh-5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs';
+
   return (
-    <div className="flex h-[calc(100vh-5rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-      <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
+    <div className={containerClass}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-2.5">
         <div className="flex items-center gap-3">
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
             >
-              ← Back
+              {fullScreen ? '← Exit Visual Builder' : '← Back'}
             </button>
           )}
           <div>
-            <div className="text-sm font-semibold text-slate-900">{title}</div>
+            <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <span>{title}</span>
+              {status && (
+                <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-medium capitalize text-slate-700">
+                  {status}
+                </span>
+              )}
+            </div>
             <div className="text-[11px] text-slate-500">
               Visual Builder (isolated iframe canvas) • Theme: {theme.name}
             </div>
@@ -438,10 +462,40 @@ export function PuckVisualEditor({
           >
             Design Tokens
           </button>
+          {onPreview && (
+            <button
+              type="button"
+              disabled={previewing}
+              onClick={onPreview}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+            >
+              {previewing ? 'Loading Preview...' : 'Preview'}
+            </button>
+          )}
+          {fullScreen && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void onSave(puckDataToCanonical(latestDataRef.current))}
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-100 disabled:opacity-50"
+            >
+              {saving ? 'Saving...' : 'Save'}
+            </button>
+          )}
+          {fullScreen && canPublish && status !== 'published' && onPublish && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void onPublish(puckDataToCanonical(latestDataRef.current))}
+              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              Publish
+            </button>
+          )}
         </div>
       </div>
 
-      <div className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1 overflow-hidden">
         <Puck
           config={puckConfig}
           data={initialData}
@@ -449,18 +503,25 @@ export function PuckVisualEditor({
           viewports={VIEWPORTS}
           headerTitle={title}
           onChange={(data) => {
+            latestDataRef.current = data;
             onChange?.(puckDataToCanonical(data));
           }}
           onPublish={async (data) => {
+            latestDataRef.current = data;
             await onSave(puckDataToCanonical(data));
           }}
           overrides={{
-            headerActions: ({ children }) => (
-              <div className="flex items-center gap-2">
-                {saving && <span className="text-xs text-slate-500">Saving...</span>}
-                {children}
-              </div>
-            ),
+            headerActions: ({ children }) =>
+              fullScreen ? (
+                <div className="flex items-center gap-2">
+                  {saving && <span className="text-xs text-slate-500">Saving...</span>}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  {saving && <span className="text-xs text-slate-500">Saving...</span>}
+                  {children}
+                </div>
+              ),
           }}
         />
       </div>

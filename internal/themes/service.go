@@ -685,6 +685,55 @@ func (s *Service) RenderPublicPath(ctx context.Context, urlPath string) (RenderR
 	}, nil
 }
 
+// RenderContentPreview renders a draft or unsaved page/post using the active theme without caching.
+func (s *Service) RenderContentPreview(ctx context.Context, c db.Content) ([]byte, error) {
+	theme, err := s.ActiveTheme(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tokens, err := s.GetEffectiveTokens(ctx, theme.Manifest.Slug)
+	if err != nil {
+		return nil, err
+	}
+
+	cleanPath := "/" + strings.Trim(strings.TrimSpace(c.Slug), "/")
+	if c.Type == content.TypePost {
+		cleanPath = "/blog/" + strings.Trim(strings.TrimSpace(c.Slug), "/")
+	}
+	site := s.buildSiteContext(ctx, theme.Manifest.Slug, cleanPath)
+
+	headerSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotHeader)
+	footerSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotFooter)
+
+	in := PageRenderInput{
+		CurrentPath: cleanPath,
+		Theme:       theme,
+		Tokens:      tokens,
+		Site:        site,
+		HeaderJSON:  headerSlot.Layout,
+		FooterJSON:  footerSlot.Layout,
+	}
+
+	applySEO(&in, c, site)
+	in.NoIndex = true
+
+	if c.Type == content.TypePage && c.EditorMode == content.EditorVisual {
+		in.MainJSON = json.RawMessage(c.LayoutJSON)
+	} else {
+		singleSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotSinglePost)
+		rp := s.renderer.toRenderPost(ctx, c)
+		bodyHTML, bodyErr := s.renderer.RenderContentBody(ctx, theme, c, site)
+		if bodyErr != nil {
+			return nil, bodyErr
+		}
+		rp.BodyHTML = bodyHTML
+		in.Post = &rp
+		in.MainJSON = singleSlot.Layout
+	}
+
+	return s.renderer.RenderPage(ctx, in)
+}
+
 func (s *Service) populate404(ctx context.Context, themeSlug string, site SiteContext, in *PageRenderInput) {
 	notFoundSlot, _ := s.GetTemplate(ctx, themeSlug, SlotPage404)
 	in.Title = "Page Not Found — " + site.SiteTitle
