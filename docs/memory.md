@@ -34,3 +34,4 @@ Keep V1 focused on the core CMS engine. Do **not** implement the following durin
 ## 3. Session Log
 
 - **2026-12-20**: Finalized `ZeroBlocks` name, V1 architecture, dual SQLite/Postgres schema, Cloudflare-only V1 interfaces + `/setup` R2 restore, and 6-phase engineering plan. Ready for Phase 0 repo bootstrap.
+- **2026-12-20**: Completed Phase 0 repository bootstrap (`ahmadmirzamasood/zeroblocks`, protected `main`), Go 1.27 module & `internal/` stubs, `GET /api/health`, Vite/React 19/Tailwind v4 `web/admin` SPA with `//go:embed` dev fallback, `Makefile`, `.golangci.yml` (v2), multi-stage distroless `deploy/Dockerfile`, and GitHub Actions CI.
