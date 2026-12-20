@@ -256,18 +256,18 @@ func TestSSRRendererXSSAutoEscaping(t *testing.T) {
 	// 2. Tiptap document post with XSS text and javascript: link.
 	now := time.Now().UTC()
 	err = store.CreateContent(ctx, db.Content{
-		ID:         db.NewID(),
-		Type:       content.TypePost,
-		Slug:       "xss-post",
-		Title:      `<b>Title</b><script>evil()</script>`,
-		Excerpt:    "Excerpt",
-		Status:     content.StatusPublished,
-		AuthorID:   admin.User.ID,
-		EditorMode: content.EditorDocument,
-		LayoutJSON: `{"version":1,"editor":"document","doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"<script>docXSS()</script>","marks":[{"type":"link","attrs":{"href":"javascript:evil()"}}]}]}]}}`,
+		ID:          db.NewID(),
+		Type:        content.TypePost,
+		Slug:        "xss-post",
+		Title:       `<b>Title</b><script>evil()</script>`,
+		Excerpt:     "Excerpt",
+		Status:      content.StatusPublished,
+		AuthorID:    admin.User.ID,
+		EditorMode:  content.EditorDocument,
+		LayoutJSON:  `{"version":1,"editor":"document","doc":{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"<script>docXSS()</script>","marks":[{"type":"link","attrs":{"href":"javascript:evil()"}}]}]}]}}`,
 		PublishedAt: &now,
-		CreatedAt:  now,
-		UpdatedAt:  now,
+		CreatedAt:   now,
+		UpdatedAt:   now,
 	}, nil)
 	if err != nil {
 		t.Fatalf("CreateContent: %v", err)
