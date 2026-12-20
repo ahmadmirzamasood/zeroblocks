@@ -10,6 +10,7 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/plugins"
 )
 
 func (s *Server) handleListContents(w http.ResponseWriter, r *http.Request) {
@@ -47,6 +48,20 @@ func (s *Server) handleCreateContent(w http.ResponseWriter, r *http.Request) {
 		s.handleDomainError(w, err)
 		return
 	}
+	if item.Status == content.StatusPublished {
+		if s.plugins != nil {
+			s.plugins.OnPostPublish(r.Context(), plugins.PostHookPayload{
+				ID:        item.ID,
+				Type:      item.Type,
+				Slug:      item.Slug,
+				Title:     item.Title,
+				Status:    item.Status,
+				AuthorID:  item.AuthorID,
+				UpdatedAt: item.UpdatedAt,
+			})
+		}
+		s.triggerCDNPurgeAsync()
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{"item": item})
 }
 
@@ -72,6 +87,24 @@ func (s *Server) handleUpdateContent(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.handleDomainError(w, err)
 		return
+	}
+	if s.plugins != nil {
+		payload := plugins.PostHookPayload{
+			ID:        item.ID,
+			Type:      item.Type,
+			Slug:      item.Slug,
+			Title:     item.Title,
+			Status:    item.Status,
+			AuthorID:  item.AuthorID,
+			UpdatedAt: item.UpdatedAt,
+		}
+		s.plugins.OnPostUpdate(r.Context(), payload)
+		if item.Status == content.StatusPublished {
+			s.plugins.OnPostPublish(r.Context(), payload)
+		}
+	}
+	if item.Status == content.StatusPublished {
+		s.triggerCDNPurgeAsync()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"item": item})
 }

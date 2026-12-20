@@ -19,6 +19,7 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/importer"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/plugins"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/server"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/themes"
@@ -96,9 +97,47 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	settingsSvc, err := settings.NewService(store)
+	settingsSvc, err := settings.NewServiceWithOptions(settings.ServiceOptions{
+		Store:     store,
+		SecretBox: secretBox,
+	})
 	if err != nil {
 		logger.Error("failed to initialize settings service", "error", err)
+		return 1
+	}
+
+	var srv *server.Server
+	pluginsSvc, err := plugins.NewService(plugins.ServiceOptions{
+		Store:         store,
+		SecretBox:     secretBox,
+		PluginsDir:    filepath.Join(cfg.DataDir, "plugins"),
+		Logger:        logger,
+		SettingLookup: settingsSvc.GetPublicSetting,
+		OnChange: func() {
+			if srv != nil {
+				srv.InvalidateAllCaches(context.Background())
+			}
+		},
+	})
+	if err != nil {
+		logger.Error("failed to initialize plugins service", "error", err)
+		return 1
+	}
+
+	backupMgr, err := settings.NewBackupManager(settings.BackupManagerOptions{
+		Store:    store,
+		Database: database,
+		Settings: settingsSvc,
+		DataDir:  cfg.DataDir,
+		Logger:   logger,
+		OnRestored: func() {
+			if srv != nil {
+				srv.InvalidateAllCaches(context.Background())
+			}
+		},
+	})
+	if err != nil {
+		logger.Error("failed to initialize backup manager", "error", err)
 		return 1
 	}
 
@@ -122,13 +161,26 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		DefaultFS:    defaultthemes.FS,
 		ThemesDir:    filepath.Join(cfg.DataDir, "themes"),
 		WorkspaceDir: "./themes",
+		OnRenderHead: func(ctx context.Context, pagePath, title, themeSlug string) string {
+			return pluginsSvc.OnRenderHead(ctx, plugins.RenderHookPayload{
+				Path:      pagePath,
+				Title:     title,
+				ThemeSlug: themeSlug,
+			})
+		},
+		OnRenderFooter: func(ctx context.Context, pagePath, title, themeSlug string) string {
+			return pluginsSvc.OnRenderFooter(ctx, plugins.RenderHookPayload{
+				Path:      pagePath,
+				Title:     title,
+				ThemeSlug: themeSlug,
+			})
+		},
 	})
 	if err != nil {
 		logger.Error("failed to initialize themes service", "error", err)
 		return 1
 	}
 
-	var srv *server.Server
 	contentSvc, err := content.NewService(content.ServiceOptions{
 		Store: store,
 		OnChange: func() {
@@ -167,14 +219,17 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		Media:    mediaSvc,
 		Themes:   themeSvc,
 		Importer: importerSvc,
+		Plugins:  pluginsSvc,
+		Backups:  backupMgr,
 	})
 	if err != nil {
 		logger.Error("failed to initialize server", "error", err)
 		return 1
 	}
 
-	// Start background publish scheduler (30s tick).
+	// Start background publish scheduler (30s tick) and R2 backup scheduler.
 	contentSvc.StartScheduler(ctx, content.DefaultSchedulerInterval, logger)
+	backupMgr.StartScheduler(ctx, time.Hour)
 
 	httpServer := &http.Server{
 		Addr:              cfg.Addr,

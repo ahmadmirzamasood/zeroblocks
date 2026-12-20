@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   ApiError,
   getSettings,
+  purgeCloudflareCache,
   updateSettingsGroup,
   type SettingsMap,
 } from '../lib/api';
@@ -25,6 +26,7 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
   const [data, setData] = useState<SettingsMap>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [purging, setPurging] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -69,6 +71,20 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
       setError(err instanceof ApiError ? err.message : 'Failed to save settings.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handlePurgeCache() {
+    setPurging(true);
+    setMessage('');
+    setError('');
+    try {
+      await purgeCloudflareCache();
+      setMessage('Cloudflare CDN cache purged.');
+    } catch (err: unknown) {
+      setError(err instanceof ApiError ? err.message : 'Failed to purge Cloudflare cache.');
+    } finally {
+      setPurging(false);
     }
   }
 
@@ -269,8 +285,9 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
               <>
                 <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
                   ZeroBlocks runs 100% offline/self-hosted by default. Optional V1
-                  cloud adapters target Cloudflare (R2 storage & backups, CDN cache
-                  purge, and Turnstile).
+                  cloud adapters target Cloudflare (R2 storage &amp; backups, CDN cache
+                  purge, and Turnstile). All tokens and secret keys are encrypted at rest
+                  with AES-256-GCM and never displayed in plaintext.
                 </p>
                 <label className="flex items-center gap-2 text-sm text-slate-700">
                   <input
@@ -282,43 +299,190 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
                   />
                   <span>Enable Cloudflare integration</span>
                 </label>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Cloudflare Account ID
+                    </span>
+                    <input
+                      type="text"
+                      value={String(groupValues.cloudflare_account_id ?? '')}
+                      onChange={(e) =>
+                        setField('cloudflare_account_id', e.target.value)
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Cloudflare Zone ID
+                    </span>
+                    <input
+                      type="text"
+                      value={String(groupValues.cloudflare_zone_id ?? '')}
+                      onChange={(e) =>
+                        setField('cloudflare_zone_id', e.target.value)
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                </div>
+
                 <label className="block text-sm">
                   <span className="font-medium text-slate-700">
-                    Cloudflare Zone ID
+                    Cloudflare API Token (Zone Cache Purge){' '}
+                    {Boolean(groupValues.cloudflare_api_token_set) && (
+                      <span className="text-xs font-normal text-emerald-700">(Encrypted &amp; Set)</span>
+                    )}
+                  </span>
+                  <input
+                    type="password"
+                    value={String(groupValues.cloudflare_api_token ?? '')}
+                    onChange={(e) =>
+                      setField('cloudflare_api_token', e.target.value)
+                    }
+                    placeholder={
+                      groupValues.cloudflare_api_token_set
+                        ? 'Leave blank to keep existing token'
+                        : 'Paste scoped Cloudflare API token'
+                    }
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                  />
+                </label>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">R2 Bucket Name</span>
+                    <input
+                      type="text"
+                      value={String(groupValues.cloudflare_r2_bucket ?? '')}
+                      onChange={(e) =>
+                        setField('cloudflare_r2_bucket', e.target.value)
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">R2 Backup Prefix</span>
+                    <input
+                      type="text"
+                      value={String(groupValues.cloudflare_r2_backup_prefix ?? 'backups/')}
+                      onChange={(e) =>
+                        setField('cloudflare_r2_backup_prefix', e.target.value)
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      R2 Access Key ID{' '}
+                      {Boolean(groupValues.cloudflare_r2_access_key_id_set) && (
+                        <span className="text-xs font-normal text-emerald-700">(Set)</span>
+                      )}
+                    </span>
+                    <input
+                      type="password"
+                      value={String(groupValues.cloudflare_r2_access_key_id ?? '')}
+                      onChange={(e) =>
+                        setField('cloudflare_r2_access_key_id', e.target.value)
+                      }
+                      placeholder={
+                        groupValues.cloudflare_r2_access_key_id_set
+                          ? 'Leave blank to keep existing key'
+                          : 'R2 Access Key ID'
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      R2 Secret Access Key{' '}
+                      {Boolean(groupValues.cloudflare_r2_secret_access_key_set) && (
+                        <span className="text-xs font-normal text-emerald-700">(Set)</span>
+                      )}
+                    </span>
+                    <input
+                      type="password"
+                      value={String(groupValues.cloudflare_r2_secret_access_key ?? '')}
+                      onChange={(e) =>
+                        setField('cloudflare_r2_secret_access_key', e.target.value)
+                      }
+                      placeholder={
+                        groupValues.cloudflare_r2_secret_access_key_set
+                          ? 'Leave blank to keep existing secret'
+                          : 'R2 Secret Access Key'
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Turnstile Site Key
+                    </span>
+                    <input
+                      type="text"
+                      value={String(groupValues.turnstile_site_key ?? '')}
+                      onChange={(e) =>
+                        setField('turnstile_site_key', e.target.value)
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">
+                      Turnstile Secret Key{' '}
+                      {Boolean(groupValues.turnstile_secret_key_set) && (
+                        <span className="text-xs font-normal text-emerald-700">(Set)</span>
+                      )}
+                    </span>
+                    <input
+                      type="password"
+                      value={String(groupValues.turnstile_secret_key ?? '')}
+                      onChange={(e) =>
+                        setField('turnstile_secret_key', e.target.value)
+                      }
+                      placeholder={
+                        groupValues.turnstile_secret_key_set
+                          ? 'Leave blank to keep existing secret'
+                          : 'Turnstile Secret Key'
+                      }
+                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
+                    />
+                  </label>
+                </div>
+
+                <label className="block text-sm">
+                  <span className="font-medium text-slate-700">
+                    Trusted Proxy CIDRs (comma-separated, for CF-Connecting-IP)
                   </span>
                   <input
                     type="text"
-                    value={String(groupValues.cloudflare_zone_id ?? '')}
+                    value={String(groupValues.trusted_proxy_cidrs ?? '')}
                     onChange={(e) =>
-                      setField('cloudflare_zone_id', e.target.value)
+                      setField('trusted_proxy_cidrs', e.target.value)
                     }
+                    placeholder="173.245.48.0/20, 103.21.244.0/22"
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
                   />
                 </label>
-                <label className="block text-sm">
-                  <span className="font-medium text-slate-700">R2 Bucket Name</span>
-                  <input
-                    type="text"
-                    value={String(groupValues.cloudflare_r2_bucket ?? '')}
-                    onChange={(e) =>
-                      setField('cloudflare_r2_bucket', e.target.value)
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
-                  />
-                </label>
-                <label className="block text-sm">
-                  <span className="font-medium text-slate-700">
-                    Turnstile Site Key
-                  </span>
-                  <input
-                    type="text"
-                    value={String(groupValues.turnstile_site_key ?? '')}
-                    onChange={(e) =>
-                      setField('turnstile_site_key', e.target.value)
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm"
-                  />
-                </label>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    disabled={purging}
+                    onClick={() => void handlePurgeCache()}
+                    className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    {purging ? 'Purging CDN Cache...' : 'Purge All Cloudflare CDN Cache'}
+                  </button>
+                </div>
               </>
             )}
 

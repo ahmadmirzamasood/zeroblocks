@@ -3,13 +3,21 @@ import { ApiError, login, type AuthResponse } from '../lib/api';
 
 interface LoginPageProps {
   siteTitle: string;
+  turnstileEnabled?: boolean;
+  turnstileSiteKey?: string;
   onSuccess: (auth: AuthResponse) => void;
 }
 
-export function LoginPage({ siteTitle, onSuccess }: LoginPageProps) {
+export function LoginPage({
+  siteTitle,
+  turnstileEnabled,
+  turnstileSiteKey,
+  onSuccess,
+}: LoginPageProps) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
   const [needsTOTP, setNeedsTOTP] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -24,6 +32,7 @@ export function LoginPage({ siteTitle, onSuccess }: LoginPageProps) {
         identifier.trim(),
         password,
         needsTOTP ? totpCode.trim() : undefined,
+        turnstileEnabled ? turnstileToken.trim() : undefined,
       );
       onSuccess(auth);
     } catch (err: unknown) {
@@ -104,6 +113,22 @@ export function LoginPage({ siteTitle, onSuccess }: LoginPageProps) {
                 onChange={(e) => setTotpCode(e.target.value)}
                 placeholder="123456"
                 className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm tracking-widest text-slate-900 focus:border-slate-900 focus:outline-none"
+              />
+            </label>
+          )}
+
+          {turnstileEnabled && (
+            <label className="block text-sm">
+              <span className="font-medium text-slate-700">
+                Cloudflare Turnstile Token
+              </span>
+              <input
+                type="text"
+                required
+                value={turnstileToken}
+                onChange={(e) => setTurnstileToken(e.target.value)}
+                placeholder={turnstileSiteKey ? `Site key: ${turnstileSiteKey}` : 'Turnstile token'}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
               />
             </label>
           )}

@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -41,8 +42,10 @@ var ErrConflict = errors.New("record conflict")
 
 // DB wraps a *sql.DB with dialect-aware query rebinding and embedded migrations.
 type DB struct {
-	sqlDB   *sql.DB
-	dialect Dialect
+	mu         sync.RWMutex
+	sqlDB      *sql.DB
+	dialect    Dialect
+	sqlitePath string
 }
 
 // Open initializes a SQLite (WAL mode) or PostgreSQL database connection and runs migrations.
@@ -85,8 +88,9 @@ func Open(ctx context.Context, cfg config.Config) (*DB, error) {
 	}
 
 	d := &DB{
-		sqlDB:   sqlDB,
-		dialect: dialect,
+		sqlDB:      sqlDB,
+		dialect:    dialect,
+		sqlitePath: cfg.SQLitePath(),
 	}
 
 	if dialect == DialectSQLite {
@@ -132,15 +136,122 @@ func (d *DB) Dialect() Dialect {
 
 // SQL returns the underlying *sql.DB handle.
 func (d *DB) SQL() *sql.DB {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
 	return d.sqlDB
+}
+
+// SQLitePath returns the configured SQLite database file path (empty for Postgres).
+func (d *DB) SQLitePath() string {
+	if d.dialect != DialectSQLite {
+		return ""
+	}
+	return d.sqlitePath
 }
 
 // Close closes the underlying database connection pool.
 func (d *DB) Close() error {
-	if d == nil || d.sqlDB == nil {
+	if d == nil {
+		return nil
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.sqlDB == nil {
 		return nil
 	}
 	return d.sqlDB.Close()
+}
+
+// BackupSQLite creates a consistent point-in-time SQLite snapshot at destPath using VACUUM INTO.
+func (d *DB) BackupSQLite(ctx context.Context, destPath string) error {
+	if d.dialect != DialectSQLite {
+		return errors.New("BackupSQLite is only supported for SQLite databases")
+	}
+	if strings.TrimSpace(destPath) == "" {
+		return errors.New("destination path is required")
+	}
+	if err := os.MkdirAll(filepath.Dir(destPath), 0o750); err != nil {
+		return fmt.Errorf("creating backup destination dir: %w", err)
+	}
+	// VACUUM INTO fails if the destination file already exists.
+	_ = os.Remove(destPath)
+
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	if _, err := d.sqlDB.ExecContext(ctx, `VACUUM INTO ?`, destPath); err != nil {
+		return fmt.Errorf("running sqlite VACUUM INTO: %w", err)
+	}
+	return nil
+}
+
+// RestoreSQLite atomically replaces the live SQLite database file with srcPath,
+// removing stale WAL/SHM sidecars, reopening the connection, and verifying migrations.
+func (d *DB) RestoreSQLite(ctx context.Context, srcPath string) error {
+	if d.dialect != DialectSQLite {
+		return errors.New("RestoreSQLite is only supported for SQLite databases")
+	}
+	if strings.TrimSpace(srcPath) == "" {
+		return errors.New("source path is required")
+	}
+
+	d.mu.Lock()
+	if d.sqlDB != nil {
+		if err := d.sqlDB.Close(); err != nil {
+			d.mu.Unlock()
+			return fmt.Errorf("closing active sqlite db before restore: %w", err)
+		}
+		d.sqlDB = nil
+	}
+
+	// Remove WAL/SHM sidecar files before swapping the main database file.
+	_ = os.Remove(d.sqlitePath + "-wal")
+	_ = os.Remove(d.sqlitePath + "-shm")
+
+	// Copy srcPath to a sibling temp file, then replace sqlitePath.
+	tmpDest := d.sqlitePath + ".restoring"
+	// #nosec G304 -- srcPath is an internal validated staging path from backup restore.
+	data, err := os.ReadFile(srcPath)
+	if err != nil {
+		d.mu.Unlock()
+		return fmt.Errorf("reading staged sqlite backup: %w", err)
+	}
+	// #nosec G703 -- tmpDest is derived strictly from configured d.sqlitePath inside DataDir.
+	if err := os.WriteFile(tmpDest, data, 0o600); err != nil {
+		d.mu.Unlock()
+		return fmt.Errorf("writing temporary sqlite restore file: %w", err)
+	}
+	_ = os.Remove(d.sqlitePath)
+	if err := os.Rename(tmpDest, d.sqlitePath); err != nil {
+		d.mu.Unlock()
+		return fmt.Errorf("replacing sqlite database file: %w", err)
+	}
+
+	sqlDB, err := sql.Open("sqlite", sqliteDSN(d.sqlitePath))
+	if err != nil {
+		d.mu.Unlock()
+		return fmt.Errorf("reopening sqlite database: %w", err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	sqlDB.SetMaxIdleConns(1)
+	sqlDB.SetConnMaxLifetime(0)
+
+	if err := sqlDB.PingContext(ctx); err != nil {
+		_ = sqlDB.Close()
+		d.mu.Unlock()
+		return fmt.Errorf("pinging restored sqlite database: %w", err)
+	}
+
+	d.sqlDB = sqlDB
+	if err := d.configureSQLite(ctx); err != nil {
+		d.mu.Unlock()
+		return fmt.Errorf("configuring restored sqlite pragmas: %w", err)
+	}
+	d.mu.Unlock()
+
+	if err := d.Migrate(ctx); err != nil {
+		return fmt.Errorf("migrating restored sqlite database: %w", err)
+	}
+	return nil
 }
 
 // Rebind translates positional '?' placeholders to '$1, $2, ...' for PostgreSQL.
@@ -172,16 +283,22 @@ func (d *DB) Rebind(query string) string {
 
 // ExecContext executes a parameterized query using dialect-rebound placeholders.
 func (d *DB) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
 	return d.sqlDB.ExecContext(ctx, d.Rebind(query), args...)
 }
 
 // QueryContext runs a parameterized query returning rows.
 func (d *DB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
 	return d.sqlDB.QueryContext(ctx, d.Rebind(query), args...)
 }
 
 // QueryRowContext runs a parameterized query expected to return at most one row.
 func (d *DB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
 	return d.sqlDB.QueryRowContext(ctx, d.Rebind(query), args...)
 }
 

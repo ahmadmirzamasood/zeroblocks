@@ -98,11 +98,12 @@ type SetupInput struct {
 	Password    string `json:"password"`
 }
 
-// LoginInput holds credentials for password (+ optional TOTP) login.
+// LoginInput holds credentials for password (+ optional TOTP and Turnstile) login.
 type LoginInput struct {
-	Identifier string `json:"identifier"`
-	Password   string `json:"password"`
-	TOTPCode   string `json:"totp_code"`
+	Identifier     string `json:"identifier"`
+	Password       string `json:"password"`
+	TOTPCode       string `json:"totp_code"`
+	TurnstileToken string `json:"turnstile_token,omitempty"`
 }
 
 // LoginResult is returned on successful setup or login.

@@ -50,14 +50,14 @@ Track implementation progress phase by phase. Complete each phase on focused fea
 - [x] Add tests using fixture XML covering SSRF blocking and malformed XML handling.
 
 ## Phase 5: WASM Plugins, Webhooks, Backups & R2 Setup Restore
-- [ ] Implement `internal/plugins` with `wazero` (`plugin.json` manifest, memory limits, execution timeouts, zero default host FS/env/net, capability-gated host functions).
-- [ ] Wire lifecycle hooks (`onPostPublish`, `onPostUpdate`, `onMediaUpload`, `onRenderHead`, `onRenderFooter`).
-- [ ] Implement outgoing `HMAC-SHA256` signed webhooks with retries, SSRF-safe HTTP client, and delivery logs.
-- [ ] Implement Cloudflare CDN cache purge (`CachePurger`) and Turnstile (`CaptchaProvider`) behind Settings → Integrations → Cloudflare (secrets encrypted with AES-256-GCM).
-- [ ] Implement `.zip` backups (SQLite `VACUUM INTO` or Postgres dump + `/media` + themes + config), Cloudflare R2 private-bucket upload, retention pruning (7 daily / 4 weekly), and optional AES-256-GCM archive encryption.
-- [ ] Extend `/setup` wizard with **Restore from Cloudflare R2** (strictly disabled once any user exists) verifying SHA-256 checksums and zip-slip bounds.
-- [ ] Build Admin UI for Plugins, Webhooks, Backups, Cloudflare Integration, and Audit Logs.
-- [ ] Add security tests for WASM memory/timeout termination, unauthorized capability rejection, zip-slip guards, and `/setup` restore lockout.
+- [x] Implement `internal/plugins` with `wazero` (`plugin.json` manifest, memory limits, execution timeouts, zero default host FS/env/net, capability-gated host functions).
+- [x] Wire lifecycle hooks (`onPostPublish`, `onPostUpdate`, `onMediaUpload`, `onRenderHead`, `onRenderFooter`).
+- [x] Implement outgoing `HMAC-SHA256` signed webhooks with retries, SSRF-safe HTTP client, and delivery logs.
+- [x] Implement Cloudflare CDN cache purge (`CachePurger`) and Turnstile (`CaptchaProvider`) behind Settings → Integrations → Cloudflare (secrets encrypted with AES-256-GCM).
+- [x] Implement `.zip` backups (SQLite `VACUUM INTO` or Postgres dump + `/media` + themes + config), Cloudflare R2 private-bucket upload, retention pruning (7 daily / 4 weekly), and optional AES-256-GCM archive encryption.
+- [x] Extend `/setup` wizard with **Restore from Cloudflare R2** (strictly disabled once any user exists) verifying SHA-256 checksums and zip-slip bounds.
+- [x] Build Admin UI for Plugins, Webhooks, Backups, Cloudflare Integration, and Audit Logs.
+- [x] Add security tests for WASM memory/timeout termination, unauthorized capability rejection, zip-slip guards, and `/setup` restore lockout.
 
 ## Phase 6: Packaging, Releases & Static Export
 - [ ] Add `.goreleaser.yml` building static `CGO_ENABLED=0` binaries (`linux`/`darwin`/`windows` × `amd64`/`arm64`), `checksums.txt`, and multi-arch `ghcr.io` Docker images.

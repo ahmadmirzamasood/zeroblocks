@@ -19,6 +19,7 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/importer"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/plugins"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/themes"
 )
@@ -35,6 +36,8 @@ type Options struct {
 	Media    *media.Service
 	Themes   *themes.Service
 	Importer *importer.Service
+	Plugins  *plugins.Service
+	Backups  *settings.BackupManager
 }
 
 // Server wraps the HTTP router and domain service dependencies.
@@ -50,6 +53,8 @@ type Server struct {
 	media          *media.Service
 	themes         *themes.Service
 	importer       *importer.Service
+	plugins        *plugins.Service
+	backups        *settings.BackupManager
 	feeds          *feedCache
 	trustedProxies []*net.IPNet
 	corsOrigins    map[string]bool
@@ -102,6 +107,8 @@ func New(opts Options) (*Server, error) {
 		media:          opts.Media,
 		themes:         opts.Themes,
 		importer:       opts.Importer,
+		plugins:        opts.Plugins,
+		backups:        opts.Backups,
 		feeds:          newFeedCache(),
 		trustedProxies: auth.ParseTrustedProxies(opts.Config.TrustedProxies),
 		corsOrigins:    corsMap,
@@ -136,6 +143,10 @@ func (s *Server) registerRoutes() {
 		if s.auth != nil {
 			r.Get("/setup/status", s.handleSetupStatus)
 			r.Post("/setup", s.handleSetupComplete)
+			if s.backups != nil {
+				r.Post("/setup/r2/list", s.handleSetupR2List)
+				r.Post("/setup/r2/restore", s.handleSetupR2Restore)
+			}
 			r.Post("/auth/login", s.handleLogin)
 
 			r.Group(func(pr chi.Router) {
@@ -173,6 +184,41 @@ func (s *Server) registerRoutes() {
 					if s.settings != nil {
 						ar.Get("/settings", s.handleGetSettings)
 						ar.Put("/settings/{group}", s.handleUpdateSettings)
+						ar.Post("/cloudflare/purge", s.handlePurgeCloudflareCache)
+					}
+
+					if s.store != nil {
+						ar.Get("/audit-logs", s.handleListAuditLogs)
+					}
+
+					if s.plugins != nil {
+						ar.Route("/plugins", func(plr chi.Router) {
+							plr.Get("/", s.handleListPlugins)
+							plr.Post("/install", s.handleInstallPlugin)
+							plr.Post("/{id}/enable", s.handleEnablePlugin)
+							plr.Post("/{id}/disable", s.handleDisablePlugin)
+							plr.Put("/{id}/permissions", s.handleUpdatePluginPermissions)
+							plr.Delete("/{id}", s.handleDeletePlugin)
+						})
+
+						ar.Route("/webhooks", func(wr chi.Router) {
+							wr.Get("/", s.handleListWebhooks)
+							wr.Post("/", s.handleCreateWebhook)
+							wr.Get("/deliveries", s.handleListWebhookDeliveries)
+							wr.Put("/{id}", s.handleUpdateWebhook)
+							wr.Delete("/{id}", s.handleDeleteWebhook)
+							wr.Post("/{id}/test", s.handleTestWebhook)
+						})
+					}
+
+					if s.backups != nil {
+						ar.Route("/backups", func(br chi.Router) {
+							br.Get("/", s.handleListBackups)
+							br.Post("/", s.handleCreateBackup)
+							br.Post("/prune-r2", s.handlePruneR2Backups)
+							br.Get("/{id}/download", s.handleDownloadBackup)
+							br.Delete("/{id}", s.handleDeleteBackup)
+						})
 					}
 
 					if s.importer != nil {

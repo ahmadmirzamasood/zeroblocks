@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { UserView } from '../lib/api';
 import {
+  IconArchive,
   IconDashboard,
   IconExternalLink,
   IconFileText,
@@ -13,8 +14,10 @@ import {
   IconPuzzle,
   IconSearch,
   IconSettings,
+  IconShield,
   IconUpload,
   IconUsers,
+  IconWebhook,
 } from './Icons';
 
 export interface AdminLayoutProps {
@@ -59,7 +62,10 @@ export function AdminLayout({
     { label: 'Menus', path: '/menus', icon: <IconMenu />, editorOnly: true },
     { label: 'Themes', path: '/themes', icon: <IconPalette />, editorOnly: true },
     { label: 'Import', path: '/import', icon: <IconUpload />, adminOnly: true },
-    { label: 'Plugins', path: '/plugins', icon: <IconPuzzle />, badge: 'P5' },
+    { label: 'Plugins', path: '/plugins', icon: <IconPuzzle />, adminOnly: true },
+    { label: 'Webhooks', path: '/webhooks', icon: <IconWebhook />, adminOnly: true },
+    { label: 'Backups', path: '/backups', icon: <IconArchive />, adminOnly: true },
+    { label: 'Audit Logs', path: '/audit-logs', icon: <IconShield />, adminOnly: true },
     { label: 'Users', path: '/users', icon: <IconUsers />, adminOnly: true },
     { label: 'Settings', path: '/settings', icon: <IconSettings />, adminOnly: true },
   ];
@@ -165,7 +171,7 @@ export function AdminLayout({
 
         {!collapsed && (
           <div className="border-t border-slate-200 p-3 text-xs text-slate-500">
-            ZeroBlocks CMS • Phase 3
+            ZeroBlocks CMS • Phase 5
           </div>
         )}
       </aside>
