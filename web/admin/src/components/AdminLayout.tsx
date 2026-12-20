@@ -171,7 +171,7 @@ export function AdminLayout({
 
         {!collapsed && (
           <div className="border-t border-slate-200 p-3 text-xs text-slate-500">
-            ZeroBlocks CMS • Phase 5
+            ZeroBlocks CMS
           </div>
         )}
       </aside>

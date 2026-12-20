@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import { getHealth, type HealthResponse, type UserView } from '../lib/api';
+import {
+  getHealth,
+  getUpdateStatus,
+  type HealthResponse,
+  type UpdateStatusResponse,
+  type UserView,
+} from '../lib/api';
 
 interface DashboardPageProps {
   user: UserView;
@@ -9,6 +15,8 @@ interface DashboardPageProps {
 
 export function DashboardPage({ user, siteTitle, onNavigate }: DashboardPageProps) {
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatusResponse | null>(null);
+  const [updateDismissed, setUpdateDismissed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -17,8 +25,17 @@ export function DashboardPage({ user, siteTitle, onNavigate }: DashboardPageProp
       .catch(() => {
         // Ignore transient health errors in dashboard card.
       });
+
+    if (user.role === 'admin') {
+      getUpdateStatus(controller.signal)
+        .then(setUpdateStatus)
+        .catch(() => {
+          // Update check is best-effort and read-only.
+        });
+    }
+
     return () => controller.abort();
-  }, []);
+  }, [user.role]);
 
   return (
     <div className="space-y-6">
@@ -31,6 +48,44 @@ export function DashboardPage({ user, siteTitle, onNavigate }: DashboardPageProp
           <span className="font-medium text-slate-900">{siteTitle}</span>.
         </p>
       </div>
+
+      {user.role === 'admin' &&
+        updateStatus?.update_available &&
+        updateStatus.latest_version &&
+        !updateDismissed && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 text-sm text-amber-950"
+          >
+            <div>
+              <span className="font-semibold">
+                ZeroBlocks {updateStatus.latest_version} is available
+              </span>{' '}
+              <span className="text-amber-800">
+                (currently running {updateStatus.current_version}).
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              {updateStatus.release_url && (
+                <a
+                  href={updateStatus.release_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-800"
+                >
+                  View Release Notes
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => setUpdateDismissed(true)}
+                className="text-xs font-medium text-amber-800 hover:text-amber-950"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -63,13 +118,13 @@ export function DashboardPage({ user, siteTitle, onNavigate }: DashboardPageProp
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <div className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-            Foundation
+            Platform
           </div>
           <div className="mt-2 text-lg font-semibold text-slate-900">
-            Phase 1 Ready
+            ZeroBlocks V1
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
-            SQLite WAL • Auth • RBAC • Settings
+            SSR Themes • Visual Builder • WASM Plugins • R2 Backups
           </p>
         </div>
       </div>
@@ -77,6 +132,19 @@ export function DashboardPage({ user, siteTitle, onNavigate }: DashboardPageProp
       <section className="rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="text-sm font-semibold text-slate-900">Quick Actions</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('/posts')}
+            className="rounded-xl border border-slate-200 p-4 text-left transition-colors hover:border-slate-300 hover:bg-slate-50"
+          >
+            <div className="text-sm font-semibold text-slate-900">
+              Write & Publish
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Create posts and pages using Tiptap or the visual layout builder.
+            </p>
+          </button>
+
           <button
             type="button"
             onClick={() => onNavigate('/profile')}
@@ -91,33 +159,18 @@ export function DashboardPage({ user, siteTitle, onNavigate }: DashboardPageProp
           </button>
 
           {user.role === 'admin' && (
-            <>
-              <button
-                type="button"
-                onClick={() => onNavigate('/users')}
-                className="rounded-xl border border-slate-200 p-4 text-left transition-colors hover:border-slate-300 hover:bg-slate-50"
-              >
-                <div className="text-sm font-semibold text-slate-900">
-                  Manage Users
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Invite team members and assign 5-role RBAC permissions.
-                </p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('/settings')}
-                className="rounded-xl border border-slate-200 p-4 text-left transition-colors hover:border-slate-300 hover:bg-slate-50"
-              >
-                <div className="text-sm font-semibold text-slate-900">
-                  Site Settings
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Configure General, Reading, Permalinks, Security, and Integrations.
-                </p>
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={() => onNavigate('/settings')}
+              className="rounded-xl border border-slate-200 p-4 text-left transition-colors hover:border-slate-300 hover:bg-slate-50"
+            >
+              <div className="text-sm font-semibold text-slate-900">
+                Site Settings
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Configure General, Reading, Permalinks, Security, and Integrations.
+              </p>
+            </button>
           )}
         </div>
       </section>

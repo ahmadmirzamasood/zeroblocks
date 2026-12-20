@@ -1,0 +1,39 @@
+services:
+  zeroblocks:
+    image: ghcr.io/ahmadmirzamasood/zeroblocks:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    container_name: zeroblocks
+    restart: unless-stopped
+    ports:
+      - "${ZEROBLOCKS_HOST_PORT:-8080}:8080"
+    environment:
+      ZEROBLOCKS_ADDR: ":8080"
+      ZEROBLOCKS_DATA_DIR: "/data"
+      # Set a 32-byte hex or base64 secret in production so encrypted settings survive container rebuilds.
+      ZEROBLOCKS_MASTER_KEY: "${ZEROBLOCKS_MASTER_KEY:-}"
+      # Optional: switch from embedded SQLite WAL to PostgreSQL.
+      DATABASE_URL: "${DATABASE_URL:-}"
+      # Enable Secure cookies when served behind HTTPS (Caddy, Cloudflare Tunnel, or load balancer).
+      ZEROBLOCKS_SECURE_COOKIES: "${ZEROBLOCKS_SECURE_COOKIES:-false}"
+      # Comma-separated trusted proxy CIDRs (e.g. Docker bridge or Cloudflare IPs).
+      ZEROBLOCKS_TRUSTED_PROXIES: "${ZEROBLOCKS_TRUSTED_PROXIES:-}"
+    volumes:
+      - zeroblocks_data:/data
+
+  # Optional Cloudflare Tunnel profile:
+  #   CLOUDFLARE_TUNNEL_TOKEN=<token> docker compose --profile cloudflared up -d
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["cloudflared"]
+    container_name: zeroblocks-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN:?Set CLOUDFLARE_TUNNEL_TOKEN to enable the cloudflared profile}"
+    depends_on:
+      - zeroblocks
+
+volumes:
+  zeroblocks_data:

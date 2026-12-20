@@ -1,0 +1,23 @@
+# ZeroBlocks production Caddyfile
+# Replace example.com with your domain name. Caddy automatically provisions
+# and renews TLS certificates via Let's Encrypt.
+#
+# When running ZeroBlocks behind Caddy, set:
+#   ZEROBLOCKS_SECURE_COOKIES=true
+#   ZEROBLOCKS_TRUSTED_PROXIES=127.0.0.1/32,::1/128  (or your Docker subnet)
+
+example.com {
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:8080 {
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}

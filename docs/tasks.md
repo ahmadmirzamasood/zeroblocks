@@ -60,9 +60,9 @@ Track implementation progress phase by phase. Complete each phase on focused fea
 - [x] Add security tests for WASM memory/timeout termination, unauthorized capability rejection, zip-slip guards, and `/setup` restore lockout.
 
 ## Phase 6: Packaging, Releases & Static Export
-- [ ] Add `.goreleaser.yml` building static `CGO_ENABLED=0` binaries (`linux`/`darwin`/`windows` × `amd64`/`arm64`), `checksums.txt`, and multi-arch `ghcr.io` Docker images.
-- [ ] Add `.github/workflows/release.yml` triggered on `v*` tags (tests, `govulncheck`, `npm audit`, GoReleaser).
-- [ ] Add `deploy/docker-compose.yml` (with optional `cloudflared` profile), `deploy/Caddyfile`, `deploy/install.sh` (SHA-256 verification), and `deploy/install.ps1`.
-- [ ] Add read-only GitHub Releases update checker (24h cache) for Admin dashboard.
-- [ ] Add CLI command `zeroblocks export --out ./dist` for static site export.
-- [ ] Verify release pipeline locally with `goreleaser release --snapshot --clean`.
+- [x] Add `.goreleaser.yml` building static `CGO_ENABLED=0` binaries (`linux`/`darwin`/`windows` × `amd64`/`arm64`), `checksums.txt`, and multi-arch `ghcr.io` Docker images.
+- [x] Add `.github/workflows/release.yml` triggered on `v*` tags (tests, `govulncheck`, `npm audit`, GoReleaser).
+- [x] Add `deploy/docker-compose.yml` (with optional `cloudflared` profile), `deploy/Caddyfile`, `deploy/install.sh` (SHA-256 verification), and `deploy/install.ps1`.
+- [x] Add read-only GitHub Releases update checker (24h cache) for Admin dashboard.
+- [x] Add CLI command `zeroblocks export --out ./dist` for static site export.
+- [x] Verify release pipeline locally with `goreleaser release --snapshot --clean`.

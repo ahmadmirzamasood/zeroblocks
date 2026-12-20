@@ -22,6 +22,7 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/plugins"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/themes"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/updater"
 )
 
 // Options configures the HTTP server.
@@ -38,6 +39,7 @@ type Options struct {
 	Importer *importer.Service
 	Plugins  *plugins.Service
 	Backups  *settings.BackupManager
+	Updater  *updater.Checker
 }
 
 // Server wraps the HTTP router and domain service dependencies.
@@ -55,6 +57,7 @@ type Server struct {
 	importer       *importer.Service
 	plugins        *plugins.Service
 	backups        *settings.BackupManager
+	updater        *updater.Checker
 	feeds          *feedCache
 	trustedProxies []*net.IPNet
 	corsOrigins    map[string]bool
@@ -109,6 +112,7 @@ func New(opts Options) (*Server, error) {
 		importer:       opts.Importer,
 		plugins:        opts.Plugins,
 		backups:        opts.Backups,
+		updater:        opts.Updater,
 		feeds:          newFeedCache(),
 		trustedProxies: auth.ParseTrustedProxies(opts.Config.TrustedProxies),
 		corsOrigins:    corsMap,
@@ -189,6 +193,10 @@ func (s *Server) registerRoutes() {
 
 					if s.store != nil {
 						ar.Get("/audit-logs", s.handleListAuditLogs)
+					}
+
+					if s.updater != nil {
+						ar.Get("/updates", s.handleCheckUpdates)
 					}
 
 					if s.plugins != nil {

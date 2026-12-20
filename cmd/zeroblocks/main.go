@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -17,12 +19,14 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/config"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/exporter"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/importer"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/plugins"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/server"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/themes"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/updater"
 	defaultthemes "github.com/ahmadmirzamasood/zeroblocks/themes"
 	adminweb "github.com/ahmadmirzamasood/zeroblocks/web/admin"
 )
@@ -40,6 +44,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "serve":
 		return runServe(args[1:], stdout, stderr)
+	case "export":
+		return runExport(args[1:], stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintf(stdout, "zeroblocks %s (commit: %s, built: %s)\n", config.Version, config.Commit, config.BuildDate)
 		return 0
@@ -208,6 +214,10 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	updateChecker := updater.NewChecker(updater.Options{
+		CurrentVersion: config.Version,
+	})
+
 	srv, err = server.New(server.Options{
 		Config:   cfg,
 		AdminFS:  adminweb.DistFS,
@@ -221,6 +231,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		Importer: importerSvc,
 		Plugins:  pluginsSvc,
 		Backups:  backupMgr,
+		Updater:  updateChecker,
 	})
 	if err != nil {
 		logger.Error("failed to initialize server", "error", err)
@@ -268,6 +279,88 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func runExport(args []string, stdout, stderr io.Writer) int {
+	cfg := config.Load()
+
+	fs := flag.NewFlagSet("export", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	outDir := fs.String("out", "./dist", "Output directory for static HTML/CSS/asset export")
+	dataDir := fs.String("data-dir", cfg.DataDir, "Directory for SQLite database and local data")
+	databaseURL := fs.String("database-url", cfg.DatabaseURL, "PostgreSQL connection URL (defaults to embedded SQLite when empty)")
+	baseURL := fs.String("base-url", "", "Override canonical site base URL for sitemap.xml, robots.txt, and rss.xml")
+
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	cfg.DataDir = strings.TrimSpace(*dataDir)
+	cfg.DatabaseURL = strings.TrimSpace(*databaseURL)
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	database, err := db.Open(ctx, cfg)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: failed to open database: %v\n", err)
+		return 1
+	}
+	defer func() { _ = database.Close() }()
+
+	store := db.NewStore(database)
+	settingsSvc, err := settings.NewService(store)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: failed to initialize settings service: %v\n", err)
+		return 1
+	}
+
+	mediaStorage, err := media.NewLocalStorage(filepath.Join(cfg.DataDir, "media"))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: failed to initialize media storage: %v\n", err)
+		return 1
+	}
+
+	themeSvc, err := themes.NewService(themes.ServiceOptions{
+		Store:        store,
+		Settings:     settingsSvc,
+		DefaultFS:    defaultthemes.FS,
+		ThemesDir:    filepath.Join(cfg.DataDir, "themes"),
+		WorkspaceDir: "./themes",
+	})
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: failed to initialize themes service: %v\n", err)
+		return 1
+	}
+
+	summary, err := exporter.Export(ctx, exporter.Options{
+		OutDir:   *outDir,
+		BaseURL:  *baseURL,
+		Store:    store,
+		Settings: settingsSvc,
+		Themes:   themeSvc,
+		Storage:  mediaStorage,
+	})
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "error: static export failed: %v\n", err)
+		return 1
+	}
+
+	_, _ = fmt.Fprintf(
+		stdout,
+		"Exported static site to %s (theme: %s, pages: %d, posts: %d, archives: %d, theme assets: %d, media: %d, files: %d, bytes: %d, duration: %s)\n",
+		summary.OutDir,
+		summary.ActiveTheme,
+		summary.Pages,
+		summary.Posts,
+		summary.Archives,
+		summary.ThemeAssets,
+		summary.MediaFiles,
+		summary.TotalFiles,
+		summary.TotalBytes,
+		summary.Duration.Round(time.Millisecond),
+	)
+	return 0
+}
+
 func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "ZeroBlocks — Single-binary Go web CMS")
 	_, _ = fmt.Fprintln(w, "")
@@ -276,5 +369,6 @@ func printUsage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "")
 	_, _ = fmt.Fprintln(w, "Commands:")
 	_, _ = fmt.Fprintln(w, "  serve     Start the HTTP server (--port, --data-dir, --database-url)")
+	_, _ = fmt.Fprintln(w, "  export    Export static HTML/CSS/assets (--out, --data-dir, --database-url, --base-url)")
 	_, _ = fmt.Fprintln(w, "  version   Print build version information")
 }
