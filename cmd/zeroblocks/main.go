@@ -17,6 +17,7 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/config"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/importer"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/server"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
@@ -141,15 +142,31 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	importerSvc, err := importer.NewService(importer.ServiceOptions{
+		Store: store,
+		Media: mediaSvc,
+		OnChange: func() {
+			if srv != nil {
+				srv.InvalidateAllCaches(context.Background())
+			}
+		},
+	})
+	if err != nil {
+		logger.Error("failed to initialize importer service", "error", err)
+		return 1
+	}
+
 	srv, err = server.New(server.Options{
 		Config:   cfg,
 		AdminFS:  adminweb.DistFS,
 		Logger:   logger,
+		Store:    store,
 		Auth:     authSvc,
 		Settings: settingsSvc,
 		Content:  contentSvc,
 		Media:    mediaSvc,
 		Themes:   themeSvc,
+		Importer: importerSvc,
 	})
 	if err != nil {
 		logger.Error("failed to initialize server", "error", err)

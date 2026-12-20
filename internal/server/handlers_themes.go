@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -219,6 +220,22 @@ func (s *Server) handleServeThemeAsset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePublicSSR(w http.ResponseWriter, r *http.Request) {
+	if s.store != nil {
+		cleanPath := path.Clean("/" + r.URL.Path)
+		if cleanPath != "/" {
+			cleanPath = strings.TrimRight(cleanPath, "/")
+		}
+		if redir, err := s.store.GetRedirectBySourcePath(r.Context(), cleanPath); err == nil && redir.TargetURL != "" {
+			_ = s.store.IncrementRedirectHit(r.Context(), redir.ID, time.Now().UTC())
+			code := redir.StatusCode
+			if code < 300 || code >= 400 {
+				code = http.StatusMovedPermanently
+			}
+			http.Redirect(w, r, redir.TargetURL, code)
+			return
+		}
+	}
+
 	res, err := s.themes.RenderPublicPath(r.Context(), r.URL.Path)
 	if err != nil {
 		s.logger.Error("rendering public page", "path", r.URL.Path, "error", err)

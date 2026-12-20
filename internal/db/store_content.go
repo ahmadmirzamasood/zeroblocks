@@ -126,12 +126,18 @@ func (s *SQLStore) CreateContent(ctx context.Context, c Content, termIDs []strin
 		pubStr = FormatTimeUTC(*c.PublishedAt)
 	}
 
-	tx, err := s.db.sqlDB.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("beginning create content tx: %w", err)
+	tx := s.tx
+	ownsTx := false
+	if tx == nil {
+		var err error
+		tx, err = s.db.sqlDB.BeginTx(ctx, nil)
+		if err != nil {
+			return fmt.Errorf("beginning create content tx: %w", err)
+		}
+		ownsTx = true
 	}
 
-	_, err = tx.ExecContext(ctx, s.db.Rebind(`
+	_, err := tx.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO contents (
 			id, type, slug, title, excerpt, status, author_id, editor_mode,
 			layout_json, html_cache, seo_json, featured_media_id, published_at,
@@ -142,7 +148,9 @@ func (s *SQLStore) CreateContent(ctx context.Context, c Content, termIDs []strin
 		FormatTimeUTC(c.CreatedAt), FormatTimeUTC(c.UpdatedAt),
 	)
 	if err != nil {
-		_ = tx.Rollback()
+		if ownsTx {
+			_ = tx.Rollback()
+		}
 		if isUniqueConstraintErr(err) {
 			return fmt.Errorf("creating content: %w", ErrConflict)
 		}
@@ -150,12 +158,16 @@ func (s *SQLStore) CreateContent(ctx context.Context, c Content, termIDs []strin
 	}
 
 	if err := replaceContentTermsTx(ctx, tx, s.db, c.ID, termIDs); err != nil {
-		_ = tx.Rollback()
+		if ownsTx {
+			_ = tx.Rollback()
+		}
 		return err
 	}
 
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("committing create content tx: %w", err)
+	if ownsTx {
+		if err := tx.Commit(); err != nil {
+			return fmt.Errorf("committing create content tx: %w", err)
+		}
 	}
 	return nil
 }
@@ -179,7 +191,7 @@ func (s *SQLStore) GetContentByID(ctx context.Context, id string) (Content, erro
 
 // GetContentBySlug fetches a single content row by type and slug.
 func (s *SQLStore) GetContentBySlug(ctx context.Context, contentType, slug string) (Content, error) {
-	row := s.db.QueryRowContext(ctx, `
+	row := s.queryRowContext(ctx, `
 		SELECT id, type, slug, title, excerpt, status, author_id, editor_mode,
 		       layout_json, html_cache, seo_json, featured_media_id, published_at,
 		       created_at, updated_at
@@ -565,7 +577,7 @@ func (s *SQLStore) GetContentRevision(ctx context.Context, id string) (ContentRe
 
 // CreateTerm inserts a taxonomy term (category or tag).
 func (s *SQLStore) CreateTerm(ctx context.Context, t Term) error {
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.execContext(ctx, `
 		INSERT INTO terms (id, taxonomy, slug, name, parent_id, description, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.ID, t.Taxonomy, t.Slug, t.Name, t.ParentID, t.Description,
@@ -602,11 +614,11 @@ func (s *SQLStore) ListTerms(ctx context.Context, taxonomy string) ([]Term, erro
 		err  error
 	)
 	if taxonomy != "" {
-		rows, err = s.db.QueryContext(ctx, `
+		rows, err = s.queryContext(ctx, `
 			SELECT id, taxonomy, slug, name, parent_id, description, created_at, updated_at
 			FROM terms WHERE taxonomy = ? ORDER BY name ASC`, taxonomy)
 	} else {
-		rows, err = s.db.QueryContext(ctx, `
+		rows, err = s.queryContext(ctx, `
 			SELECT id, taxonomy, slug, name, parent_id, description, created_at, updated_at
 			FROM terms ORDER BY taxonomy ASC, name ASC`)
 	}
@@ -631,7 +643,7 @@ func (s *SQLStore) ListTerms(ctx context.Context, taxonomy string) ([]Term, erro
 
 // UpdateTerm updates a term's name, slug, parent_id, and description.
 func (s *SQLStore) UpdateTerm(ctx context.Context, t Term) error {
-	res, err := s.db.ExecContext(ctx, `
+	res, err := s.execContext(ctx, `
 		UPDATE terms SET slug = ?, name = ?, parent_id = ?, description = ?, updated_at = ?
 		WHERE id = ?`,
 		t.Slug, t.Name, t.ParentID, t.Description, FormatTimeUTC(t.UpdatedAt), t.ID)
@@ -674,7 +686,7 @@ func (s *SQLStore) UpsertMenu(ctx context.Context, m Menu) error {
 	if m.ItemsJSON == "" {
 		m.ItemsJSON = "[]"
 	}
-	_, err := s.db.ExecContext(ctx, `
+	_, err := s.execContext(ctx, `
 		INSERT INTO menus (id, location, name, items_json, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT(location) DO UPDATE SET

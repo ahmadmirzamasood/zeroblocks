@@ -42,12 +42,12 @@ Track implementation progress phase by phase. Complete each phase on focused fea
 - [x] Add tests for XSS auto-escaping, zip-slip rejection during theme import, and HTML cache invalidation.
 
 ## Phase 4: XML Importer (`internal/importer`)
-- [ ] Build streaming WXR `.xml` parser with dry-run preview endpoint (counts of posts, pages, drafts, taxonomies, authors, comments, media URLs).
-- [ ] Implement transactional import for content, taxonomies, authors, menus, comments, and SEO metadata; convert HTML/blocks to canonical JSON sanitized with `bluemonday`.
-- [ ] Download referenced media via shared SSRF-safe HTTP client into `internal/media` and rewrite URLs.
-- [ ] Auto-generate `301` redirect rules for changed permalinks and produce a structured Migration Report for unsupported shortcodes.
-- [ ] Build multi-step import wizard in `web/admin` (upload, dry-run preview, progress polling, report download).
-- [ ] Add tests using fixture XML covering SSRF blocking and malformed XML handling.
+- [x] Build streaming WXR `.xml` parser with dry-run preview endpoint (counts of posts, pages, drafts, taxonomies, authors, comments, media URLs).
+- [x] Implement transactional import for content, taxonomies, authors, menus, comments, and SEO metadata; convert HTML/blocks to canonical JSON sanitized with `bluemonday`.
+- [x] Download referenced media via shared SSRF-safe HTTP client into `internal/media` and rewrite URLs.
+- [x] Auto-generate `301` redirect rules for changed permalinks and produce a structured Migration Report for unsupported shortcodes.
+- [x] Build multi-step import wizard in `web/admin` (upload, dry-run preview, progress polling, report download).
+- [x] Add tests using fixture XML covering SSRF blocking and malformed XML handling.
 
 ## Phase 5: WASM Plugins, Webhooks, Backups & R2 Setup Restore
 - [ ] Implement `internal/plugins` with `wazero` (`plugin.json` manifest, memory limits, execution timeouts, zero default host FS/env/net, capability-gated host functions).
