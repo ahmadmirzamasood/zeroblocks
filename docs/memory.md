@@ -1,0 +1,36 @@
+# Engineering Memory & Architecture Decisions — ZeroBlocks
+
+This file records locked technical decisions and boundaries so every development session stays consistent without re-litigating architecture choices.
+
+---
+
+## 1. Locked Technical Decisions (ADRs)
+
+| ID | Decision | Details |
+| :--- | :--- | :--- |
+| **ADR-001** | **Project Name & CLI** | Project name is `ZeroBlocks`; binary/CLI name is `zeroblocks`; public GitHub repository is `zeroblocks`. |
+| **ADR-002** | **Backend Language & Build** | Go 1.23+ (`chi` router) compiled with `CGO_ENABLED=0` into a single static binary embedding `web/admin/dist`, SQL migrations, and default themes via `//go:embed`. |
+| **ADR-003** | **Dual-Mode Database** | Default embedded **SQLite in WAL mode** (`modernc.org/sqlite`, pure Go, no CGO, `foreign_keys=ON`, `busy_timeout=5000`). Optional **PostgreSQL** (`pgx/v5`) via `DATABASE_URL`. All tables use ULID/UUID string primary keys and UTC timestamps. |
+| **ADR-004** | **Canonical JSON Layout Tree** | Templates, Tiptap document blocks, and Puck visual builder layouts share one canonical JSON schema. Public pages render server-side via Go `html/template` with per-page HTML caching and zero builder JS shipped to visitors. |
+| **ADR-005** | **Admin SPA & Editors** | React 19 + TypeScript (strict) + Vite + Tailwind CSS in `web/admin/`. Blog/document editing uses **Tiptap**; visual layout editing uses **Puck** inside an isolated `iframe` canvas. |
+| **ADR-006** | **Zero-Build Themes** | Themes live in `themes/<slug>/` (`theme.json`, `templates/*.json`, `blocks/<name>/block.json + render.html`, `assets/`, `screenshot.png`). Custom blocks auto-register in the visual builder sidebar from `block.json` with no JS build step required. Three default themes: `journal`, `foundry`, `frame`. |
+| **ADR-007** | **Plugin Sandbox** | Sandboxed pure-Go WebAssembly runtime via `wazero` (`plugin.json` manifest, explicit capability permissions, memory limits, execution timeouts) + `HMAC-SHA256` signed outgoing webhooks. |
+| **ADR-008** | **V1 Cloud Scope (Cloudflare Only)** | Core app runs 100% offline/self-hosted. Optional V1 cloud adapters target **Cloudflare only** (R2 media & backups, CDN cache purge, Turnstile, optional `cloudflared` compose profile) behind clean interfaces (`StorageProvider`, `CachePurger`, `CaptchaProvider`). |
+| **ADR-009** | **R2 Setup-Wizard Restore** | First-run `/setup` includes a **Restore from Cloudflare R2** flow (strictly locked once any user exists) to restore private R2 `.zip` snapshots (DB + `/media` + themes + settings) with checksum/zip-slip verification and optional AES-256-GCM decryption. |
+| **ADR-010** | **GitHub Workflow** | Create public repo first; protect `main`; all work after bootstrap lands via feature branches, Pull Requests, and passing GitHub Actions CI. |
+
+---
+
+## 2. Explicit V1 Boundaries (Deferred Post-V1)
+
+Keep V1 focused on the core CMS engine. Do **not** implement the following during Phases 0–6 unless explicitly scheduled:
+- Multi-cloud storage/CDN adapters beyond local disk + Cloudflare R2/CDN (keep interfaces clean for later).
+- Live remote REST API pull importer (V1 uses streaming WXR `.xml` upload).
+- Direct admin-button upload to Cloudflare Pages API (V1 ships CLI `zeroblocks export --out ./dist`).
+- Native commerce/store module, memberships/paywalls, custom content types UI, native multilingual/RTL, multi-site fleet mode, or real-time collaborative editing.
+
+---
+
+## 3. Session Log
+
+- **2026-12-20**: Finalized `ZeroBlocks` name, V1 architecture, dual SQLite/Postgres schema, Cloudflare-only V1 interfaces + `/setup` R2 restore, and 6-phase engineering plan. Ready for Phase 0 repo bootstrap.

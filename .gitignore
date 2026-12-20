@@ -1,0 +1,44 @@
+# Go binaries & build artifacts
+/zeroblocks
+/zeroblocks.exe
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+coverage.txt
+coverage.html
+
+# Local data, SQLite databases & backups
+/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Frontend (web/admin)
+web/admin/node_modules/
+web/admin/dist/*
+!web/admin/dist/.gitkeep
+web/admin/.vite/
+web/admin/tsconfig.tsbuildinfo
+npm-debug.log*
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
