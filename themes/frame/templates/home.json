@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "editor": "visual",
+  "content": [
+    {
+      "type": "hero",
+      "props": {
+        "eyebrow": "Creative Studio",
+        "heading": "Minimal surfaces for visual work",
+        "subheading": "A quiet, high-contrast portfolio layout designed to let imagery and writing lead.",
+        "cta_label": "View Journal",
+        "cta_url": "/blog",
+        "align": "left"
+      }
+    },
+    {
+      "type": "gallery_showcase",
+      "props": {
+        "heading": "Selected Works",
+        "work1_title": "Architectural Monograph",
+        "work1_meta": "Editorial Design • 2026",
+        "work1_url": "/blog",
+        "work2_title": "Kinetic Type System",
+        "work2_meta": "Brand Identity • 2026",
+        "work2_url": "/blog"
+      }
+    },
+    {
+      "type": "post_grid",
+      "props": {
+        "heading": "Studio Notes",
+        "count": 3,
+        "columns": "3",
+        "show_excerpt": true
+      }
+    }
+  ]
+}

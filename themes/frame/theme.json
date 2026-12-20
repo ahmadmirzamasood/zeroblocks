@@ -1,0 +1,65 @@
+{
+  "slug": "frame",
+  "name": "Frame",
+  "version": "1.0.0",
+  "author": "ZeroBlocks Team",
+  "description": "Minimalist gallery and creative studio theme with generous whitespace, bold display type, and showcase grids.",
+  "screenshot": "screenshot.png",
+  "stylesheets": ["assets/theme.css"],
+  "tokens": {
+    "--color-bg": "#ffffff",
+    "--color-surface": "#f4f4f5",
+    "--color-text": "#18181b",
+    "--color-muted": "#52525b",
+    "--color-primary": "#18181b",
+    "--color-accent": "#71717a",
+    "--color-border": "#e4e4e7",
+    "--font-heading": "system-ui, -apple-system, 'Helvetica Neue', sans-serif",
+    "--font-body": "system-ui, -apple-system, 'Helvetica Neue', sans-serif",
+    "--radius": "0.25rem",
+    "--container-width": "80rem"
+  },
+  "menu_slots": [
+    { "id": "primary", "label": "Primary Navigation" },
+    { "id": "footer", "label": "Footer Navigation" }
+  ],
+  "presets": [
+    {
+      "id": "gallery-white",
+      "name": "Gallery White",
+      "description": "Pure museum white with monochrome ink",
+      "tokens": {
+        "--color-bg": "#ffffff",
+        "--color-surface": "#f4f4f5",
+        "--color-text": "#18181b",
+        "--color-primary": "#18181b"
+      }
+    },
+    {
+      "id": "darkroom",
+      "name": "Darkroom",
+      "description": "Matte charcoal studio canvas for photography & visuals",
+      "tokens": {
+        "--color-bg": "#0a0a0b",
+        "--color-surface": "#18181b",
+        "--color-text": "#fafafa",
+        "--color-muted": "#a1a1aa",
+        "--color-primary": "#fafafa",
+        "--color-accent": "#d4d4d8",
+        "--color-border": "#27272a"
+      }
+    },
+    {
+      "id": "sandstone",
+      "name": "Sandstone",
+      "description": "Warm architectural neutral palette",
+      "tokens": {
+        "--color-bg": "#f5f2ed",
+        "--color-surface": "#ebe6dd",
+        "--color-text": "#231f1b",
+        "--color-primary": "#231f1b",
+        "--color-border": "#dcd5c9"
+      }
+    }
+  ]
+}

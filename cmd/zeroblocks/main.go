@@ -20,6 +20,8 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/server"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/themes"
+	defaultthemes "github.com/ahmadmirzamasood/zeroblocks/themes"
 	adminweb "github.com/ahmadmirzamasood/zeroblocks/web/admin"
 )
 
@@ -113,12 +115,24 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	themeSvc, err := themes.NewService(themes.ServiceOptions{
+		Store:        store,
+		Settings:     settingsSvc,
+		DefaultFS:    defaultthemes.FS,
+		ThemesDir:    filepath.Join(cfg.DataDir, "themes"),
+		WorkspaceDir: "./themes",
+	})
+	if err != nil {
+		logger.Error("failed to initialize themes service", "error", err)
+		return 1
+	}
+
 	var srv *server.Server
 	contentSvc, err := content.NewService(content.ServiceOptions{
 		Store: store,
 		OnChange: func() {
 			if srv != nil {
-				srv.InvalidateFeedCache()
+				srv.InvalidateAllCaches(context.Background())
 			}
 		},
 	})
@@ -135,6 +149,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		Settings: settingsSvc,
 		Content:  contentSvc,
 		Media:    mediaSvc,
+		Themes:   themeSvc,
 	})
 	if err != nil {
 		logger.Error("failed to initialize server", "error", err)

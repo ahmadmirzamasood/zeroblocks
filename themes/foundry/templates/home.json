@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "editor": "visual",
+  "content": [
+    {
+      "type": "hero",
+      "props": {
+        "eyebrow": "ZeroBlocks Foundry",
+        "heading": "Ship resilient web experiences",
+        "subheading": "Composable visual blocks rendered server-side in Go with zero client bundle bloat.",
+        "cta_label": "Read Updates",
+        "cta_url": "/blog",
+        "align": "left"
+      }
+    },
+    {
+      "type": "feature_grid",
+      "props": {
+        "heading": "Engineered for performance",
+        "item1_title": "Single Static Binary",
+        "item1_desc": "Run on any server or container with embedded SQLite WAL and zero external runtimes.",
+        "item2_title": "Zero-Build Themes",
+        "item2_desc": "Define custom blocks in HTML templates and JSON schemas that auto-register in the visual editor.",
+        "item3_title": "Instant HTML Caching",
+        "item3_desc": "Every public page is cached in memory and automatically invalidated on publish or theme update."
+      }
+    },
+    {
+      "type": "post_grid",
+      "props": {
+        "heading": "Recent Releases & Notes",
+        "count": 3,
+        "columns": "3",
+        "show_excerpt": true
+      }
+    },
+    {
+      "type": "callout_banner",
+      "props": {
+        "badge": "Open Architecture",
+        "title": "Customize every token in seconds",
+        "subtitle": "Adjust colors, typography, and layout slots directly from the ZeroBlocks visual builder.",
+        "cta_label": "Explore Blog",
+        "cta_url": "/blog"
+      }
+    }
+  ]
+}

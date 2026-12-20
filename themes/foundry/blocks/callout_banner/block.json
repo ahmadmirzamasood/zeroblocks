@@ -1,0 +1,13 @@
+{
+  "name": "callout_banner",
+  "label": "Callout Banner",
+  "category": "layout",
+  "description": "High-contrast product launch banner",
+  "fields": [
+    { "name": "badge", "label": "Badge", "type": "text", "default": "Release" },
+    { "name": "title", "label": "Title", "type": "text", "default": "Launch faster with ZeroBlocks" },
+    { "name": "subtitle", "label": "Subtitle", "type": "textarea", "default": "Composable themes, design tokens, and edge-ready caching out of the box." },
+    { "name": "cta_label", "label": "Button Label", "type": "text", "default": "Read Changelog" },
+    { "name": "cta_url", "label": "Button URL", "type": "url", "default": "/blog" }
+  ]
+}

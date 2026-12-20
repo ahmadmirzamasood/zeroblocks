@@ -1,0 +1,12 @@
+{
+  "name": "newsletter_box",
+  "label": "Newsletter Callout",
+  "category": "content",
+  "description": "Editorial reader callout card with RSS and archive links",
+  "fields": [
+    { "name": "title", "label": "Heading", "type": "text", "default": "Never miss an essay" },
+    { "name": "body", "label": "Description", "type": "textarea", "default": "Subscribe via RSS to read new dispatches in your favorite feed reader." },
+    { "name": "button_label", "label": "Button Label", "type": "text", "default": "Subscribe via RSS" },
+    { "name": "button_url", "label": "Button URL", "type": "url", "default": "/rss.xml" }
+  ]
+}

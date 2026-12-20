@@ -347,7 +347,7 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		s.handleDomainError(w, err)
 		return
 	}
-	s.InvalidateFeedCache()
+	s.InvalidateAllCaches(r.Context())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"group":    group,
 		"settings": updated,

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "editor": "visual",
+  "content": [
+    {
+      "type": "archive",
+      "props": {
+        "columns": "2",
+        "show_excerpt": true
+      }
+    }
+  ]
+}

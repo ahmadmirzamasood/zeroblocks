@@ -22,7 +22,7 @@ build-backend:
 build: build-frontend build-backend
 
 test-go:
-	go test -race -count=1 ./cmd/... ./internal/... ./web/admin
+	go test -race -count=1 ./cmd/... ./internal/... ./themes/... ./web/admin
 
 test-frontend:
 	npm --prefix web/admin run typecheck
@@ -32,7 +32,7 @@ test-frontend:
 test: test-go test-frontend
 
 lint-go:
-	golangci-lint run ./cmd/... ./internal/... ./web/admin
+	golangci-lint run ./cmd/... ./internal/... ./themes/... ./web/admin
 
 lint-frontend:
 	npm --prefix web/admin run typecheck

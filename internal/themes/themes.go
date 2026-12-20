@@ -1,3 +1,4 @@
-// Package themes will load zero-build themes, custom blocks, and render
-// canonical JSON layout trees via Go html/template in Phase 3.
+// Package themes loads zero-build themes and custom blocks, validates theme
+// manifests and .zip archives, and renders canonical JSON layout trees via Go
+// html/template with per-page HTML caching.
 package themes

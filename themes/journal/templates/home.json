@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "editor": "visual",
+  "content": [
+    {
+      "type": "editorial_hero",
+      "props": {
+        "kicker": "Editorial Journal",
+        "heading": "Ideas worth reading slowly",
+        "deck": "Essays, guides, and stories published with calm typography and fast server-rendered HTML.",
+        "cta_label": "Explore Archive",
+        "cta_url": "/blog"
+      }
+    },
+    {
+      "type": "post_grid",
+      "props": {
+        "heading": "Latest Dispatches",
+        "count": 6,
+        "columns": "2",
+        "show_excerpt": true
+      }
+    },
+    {
+      "type": "newsletter_box",
+      "props": {
+        "title": "Follow via RSS",
+        "body": "Add our feed to your favorite reader for instant updates with zero tracking.",
+        "button_label": "Open RSS Feed",
+        "button_url": "/rss.xml"
+      }
+    }
+  ]
+}
