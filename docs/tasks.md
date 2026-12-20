@@ -5,15 +5,15 @@ Track implementation progress phase by phase. Complete each phase on focused fea
 ---
 
 ## Phase 0: Repository Bootstrap & CI
-- [ ] Create public GitHub repository `zeroblocks` with `LICENSE`, `.gitignore`, and `.github/pull_request_template.md`.
-- [ ] Configure branch protection on `main` (require Pull Requests, passing CI checks, no force-pushes).
-- [ ] Add `AGENTS.md`, `Security.md`, `docs/plan.md`, `docs/tasks.md`, and `docs/memory.md`.
-- [ ] Initialize `go.mod`, `cmd/zeroblocks/main.go` (`serve`, `version`), and `internal/` package stubs.
-- [ ] Scaffold `web/admin` with Vite, React 19, TypeScript (strict), Tailwind CSS, and `/api` proxy to `:8080`.
-- [ ] Wire `//go:embed` for `web/admin/dist` with graceful dev fallback.
-- [ ] Add `Makefile` (`dev`, `build`, `test`, `lint`), `.golangci.yml`, and multi-stage `deploy/Dockerfile`.
-- [ ] Add `.github/workflows/ci.yml` (`go test -race ./...`, `golangci-lint`, frontend `typecheck`/`lint`/`build`, static binary build, `govulncheck`, `npm audit`).
-- [ ] Implement `GET /api/health` returning `{status, version}` and verify `make test` and `make build`.
+- [x] Create public GitHub repository `zeroblocks` with `LICENSE`, `.gitignore`, and `.github/pull_request_template.md`.
+- [x] Configure branch protection on `main` (require Pull Requests, passing CI checks, no force-pushes).
+- [x] Add `AGENTS.md`, `Security.md`, `docs/plan.md`, `docs/tasks.md`, and `docs/memory.md`.
+- [x] Initialize `go.mod`, `cmd/zeroblocks/main.go` (`serve`, `version`), and `internal/` package stubs.
+- [x] Scaffold `web/admin` with Vite, React 19, TypeScript (strict), Tailwind CSS, and `/api` proxy to `:8080`.
+- [x] Wire `//go:embed` for `web/admin/dist` with graceful dev fallback.
+- [x] Add `Makefile` (`dev`, `build`, `test`, `lint`), `.golangci.yml`, and multi-stage `deploy/Dockerfile`.
+- [x] Add `.github/workflows/ci.yml` (`go test -race ./...`, `golangci-lint`, frontend `typecheck`/`lint`/`build`, static binary build, `govulncheck`, `npm audit`).
+- [x] Implement `GET /api/health` returning `{status, version}` and verify `make test` and `make build`.
 
 ## Phase 1: Config, Database, Setup Wizard, Auth & Admin Shell
 - [ ] Implement `internal/config` (env vars, CLI flags: `--port`, `--data-dir`, `--database-url`).
