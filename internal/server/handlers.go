@@ -3,18 +3,33 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/plugins"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 )
 
 const maxJSONBodyBytes = 1 << 20 // 1 MiB
 
 func (s *Server) clientIP(r *http.Request) string {
-	return auth.ClientIP(r, s.trustedProxies)
+	trusted := s.trustedProxies
+	if s.settings != nil {
+		if cf := s.settings.GetCloudflareConfig(r.Context()); len(cf.TrustedProxyCIDRs) > 0 {
+			extra := auth.ParseTrustedProxies(cf.TrustedProxyCIDRs)
+			if len(extra) > 0 {
+				combined := make([]*net.IPNet, 0, len(trusted)+len(extra))
+				combined = append(combined, trusted...)
+				combined = append(combined, extra...)
+				trusted = combined
+			}
+		}
+	}
+	return auth.ClientIP(r, trusted)
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
@@ -58,6 +73,18 @@ func (s *Server) handleDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "unsafe_svg", err.Error())
 	case errors.Is(err, media.ErrImageTooLarge):
 		writeError(w, http.StatusBadRequest, "image_too_large", err.Error())
+	case errors.Is(err, settings.ErrCaptchaFailed):
+		writeError(w, http.StatusBadRequest, "captcha_failed", err.Error())
+	case errors.Is(err, plugins.ErrZipSlip), errors.Is(err, settings.ErrBackupZipSlip):
+		writeError(w, http.StatusBadRequest, "unsafe_archive", err.Error())
+	case errors.Is(err, plugins.ErrDecompressionBomb), errors.Is(err, settings.ErrBackupDecompressionBomb):
+		writeError(w, http.StatusRequestEntityTooLarge, "archive_limit_exceeded", err.Error())
+	case errors.Is(err, settings.ErrBackupChecksumMismatch):
+		writeError(w, http.StatusBadRequest, "checksum_mismatch", err.Error())
+	case errors.Is(err, settings.ErrPassphraseRequired):
+		writeError(w, http.StatusBadRequest, "passphrase_required", err.Error())
+	case errors.Is(err, settings.ErrInvalidPassphrase):
+		writeError(w, http.StatusBadRequest, "invalid_passphrase", err.Error())
 	default:
 		s.logger.Error("request failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal_error", "an unexpected error occurred")
@@ -71,16 +98,20 @@ func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := map[string]any{
-		"needs_setup":  needs,
-		"site_title":   "ZeroBlocks",
-		"site_tagline": "",
-		"site_url":     "",
+		"needs_setup":       needs,
+		"site_title":        "ZeroBlocks",
+		"site_tagline":      "",
+		"site_url":          "",
+		"turnstile_enabled": false,
+		"turnstile_site_key": "",
 	}
 	if s.settings != nil {
 		if info, infoErr := s.settings.GetPublicSiteInfo(r.Context()); infoErr == nil {
 			resp["site_title"] = info.SiteTitle
 			resp["site_tagline"] = info.SiteTagline
 			resp["site_url"] = info.SiteURL
+			resp["turnstile_enabled"] = info.TurnstileEnabled
+			resp["turnstile_site_key"] = info.TurnstileSiteKey
 		}
 	}
 	writeJSON(w, http.StatusOK, resp)
@@ -108,7 +139,14 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	res, err := s.auth.Login(r.Context(), input, s.clientIP(r), r.UserAgent())
+	ip := s.clientIP(r)
+	if s.settings != nil {
+		if err := s.settings.VerifyCaptcha(r.Context(), input.TurnstileToken, ip); err != nil {
+			s.handleDomainError(w, err)
+			return
+		}
+	}
+	res, err := s.auth.Login(r.Context(), input, ip, r.UserAgent())
 	if err != nil {
 		s.handleDomainError(w, err)
 		return

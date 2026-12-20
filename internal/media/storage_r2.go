@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -184,6 +185,79 @@ func (s *R2Storage) Delete(ctx context.Context, key string) error {
 	}
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 	return fmt.Errorf("R2 delete failed with status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+}
+
+// R2Object describes a single object returned by ListObjectsV2.
+type R2Object struct {
+	Key          string    `json:"key"`
+	Size         int64     `json:"size"`
+	LastModified time.Time `json:"last_modified"`
+	ETag         string    `json:"etag,omitempty"`
+}
+
+// List lists objects in the R2 bucket matching prefix via S3 ListObjectsV2.
+func (s *R2Storage) List(ctx context.Context, prefix string) ([]R2Object, error) {
+	base, err := url.Parse(s.endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("invalid R2 endpoint: %w", err)
+	}
+	base.Path = strings.TrimRight(base.Path, "/") + "/" + url.PathEscape(s.bucket)
+
+	// Build canonically sorted query string required by SigV4.
+	params := url.Values{}
+	params.Set("list-type", "2")
+	if p := strings.TrimLeft(strings.TrimSpace(prefix), "/"); p != "" {
+		params.Set("prefix", p)
+	}
+	base.RawQuery = params.Encode()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base.String(), nil)
+	if err != nil {
+		return nil, fmt.Errorf("building R2 list request: %w", err)
+	}
+	s.signRequest(req, sha256Hex(nil))
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("executing R2 list: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return nil, fmt.Errorf("R2 list failed with status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	var parsed struct {
+		Contents []struct {
+			Key          string `xml:"Key"`
+			Size         int64  `xml:"Size"`
+			LastModified string `xml:"LastModified"`
+			ETag         string `xml:"ETag"`
+		} `xml:"Contents"`
+	}
+	if err := xml.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&parsed); err != nil {
+		return nil, fmt.Errorf("decoding R2 list response: %w", err)
+	}
+
+	out := make([]R2Object, 0, len(parsed.Contents))
+	for _, c := range parsed.Contents {
+		var lm time.Time
+		if c.LastModified != "" {
+			if t, parseErr := time.Parse(time.RFC3339Nano, c.LastModified); parseErr == nil {
+				lm = t.UTC()
+			} else if t, parseErr := time.Parse(time.RFC3339, c.LastModified); parseErr == nil {
+				lm = t.UTC()
+			}
+		}
+		out = append(out, R2Object{
+			Key:          c.Key,
+			Size:         c.Size,
+			LastModified: lm,
+			ETag:         strings.Trim(c.ETag, `"`),
+		})
+	}
+	return out, nil
 }
 
 // PublicURL returns the configured public R2 URL or falls back to the app's /media proxy path.

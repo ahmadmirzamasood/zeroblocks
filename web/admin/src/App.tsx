@@ -7,6 +7,8 @@ import {
   type AuthResponse,
   type UserView,
 } from './lib/api';
+import { AuditLogsPage } from './pages/AuditLogsPage';
+import { BackupsPage } from './pages/BackupsPage';
 import { ContentEditorPage } from './pages/ContentEditorPage';
 import { ContentListPage } from './pages/ContentListPage';
 import { DashboardPage } from './pages/DashboardPage';
@@ -14,11 +16,13 @@ import { ImportPage } from './pages/ImportPage';
 import { LoginPage } from './pages/LoginPage';
 import { MediaLibraryPage } from './pages/MediaLibraryPage';
 import { MenusPage } from './pages/MenusPage';
+import { PluginsPage } from './pages/PluginsPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupWizardPage } from './pages/SetupWizardPage';
 import { ThemesPage } from './pages/ThemesPage';
 import { UsersPage } from './pages/UsersPage';
+import { WebhooksPage } from './pages/WebhooksPage';
 
 type BootState = 'loading' | 'setup' | 'unauthenticated' | 'authenticated';
 
@@ -44,6 +48,8 @@ export function App() {
   const [user, setUser] = useState<UserView | null>(null);
   const [siteTitle, setSiteTitle] = useState('ZeroBlocks');
   const [siteURL, setSiteURL] = useState('');
+  const [turnstileEnabled, setTurnstileEnabled] = useState(false);
+  const [turnstileSiteKey, setTurnstileSiteKey] = useState('');
   const [currentPath, setCurrentPath] = useState(() =>
     normalizePath(window.location.pathname),
   );
@@ -75,6 +81,8 @@ export function App() {
         const status = await getSetupStatus(controller.signal);
         setSiteTitle(status.site_title || 'ZeroBlocks');
         setSiteURL(status.site_url || '');
+        setTurnstileEnabled(Boolean(status.turnstile_enabled));
+        setTurnstileSiteKey(status.turnstile_site_key || '');
 
         if (status.needs_setup) {
           setBootState('setup');
@@ -142,11 +150,26 @@ export function App() {
   }
 
   if (bootState === 'setup') {
-    return <SetupWizardPage onComplete={handleSetupComplete} />;
+    return (
+      <SetupWizardPage
+        onComplete={handleSetupComplete}
+        onRestored={() => {
+          setBootState('unauthenticated');
+          navigate('/login', true);
+        }}
+      />
+    );
   }
 
   if (bootState === 'unauthenticated' || !user) {
-    return <LoginPage siteTitle={siteTitle} onSuccess={handleAuthSuccess} />;
+    return (
+      <LoginPage
+        siteTitle={siteTitle}
+        turnstileEnabled={turnstileEnabled}
+        turnstileSiteKey={turnstileSiteKey}
+        onSuccess={handleAuthSuccess}
+      />
+    );
   }
 
   function renderPage() {
@@ -199,7 +222,17 @@ export function App() {
         if (user.role !== 'admin') return <AccessDenied />;
         return <ImportPage />;
       case '/plugins':
-        return <ComingSoon title="WASM Plugins" phase="Phase 5" />;
+        if (user.role !== 'admin') return <AccessDenied />;
+        return <PluginsPage />;
+      case '/webhooks':
+        if (user.role !== 'admin') return <AccessDenied />;
+        return <WebhooksPage />;
+      case '/backups':
+        if (user.role !== 'admin') return <AccessDenied />;
+        return <BackupsPage />;
+      case '/audit-logs':
+        if (user.role !== 'admin') return <AccessDenied />;
+        return <AuditLogsPage />;
       default:
         if (currentPath.startsWith('/posts/')) {
           if (user.role === 'subscriber') return <AccessDenied />;
@@ -239,20 +272,6 @@ function AccessDenied() {
   return (
     <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-700">
       Administrator privileges are required to view this page.
-    </div>
-  );
-}
-
-function ComingSoon({ title, phase }: { title: string; phase: string }) {
-  return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-8">
-      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
-        {phase}
-      </span>
-      <h1 className="mt-3 text-xl font-semibold text-slate-900">{title}</h1>
-      <p className="mt-1 text-sm text-slate-600">
-        This section is scheduled for {phase} of the ZeroBlocks roadmap.
-      </p>
     </div>
   );
 }

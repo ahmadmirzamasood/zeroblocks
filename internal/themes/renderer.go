@@ -93,16 +93,18 @@ type PageRenderInput struct {
 }
 
 type documentShellData struct {
-	Title       string
-	Description string
-	Canonical   string
-	NoIndex     bool
-	ThemeSlug   string
-	Stylesheets []string
-	TokensCSS   htmltemplate.CSS
-	HeaderHTML  htmltemplate.HTML
-	MainHTML    htmltemplate.HTML
-	FooterHTML  htmltemplate.HTML
+	Title            string
+	Description      string
+	Canonical        string
+	NoIndex          bool
+	ThemeSlug        string
+	Stylesheets      []string
+	TokensCSS        htmltemplate.CSS
+	PluginHeadHTML   htmltemplate.HTML
+	HeaderHTML       htmltemplate.HTML
+	MainHTML         htmltemplate.HTML
+	FooterHTML       htmltemplate.HTML
+	PluginFooterHTML htmltemplate.HTML
 }
 
 var documentShellTmpl = htmltemplate.Must(htmltemplate.New("document_shell").Parse(`<!DOCTYPE html>
@@ -117,7 +119,8 @@ var documentShellTmpl = htmltemplate.Must(htmltemplate.New("document_shell").Par
   <link rel="alternate" type="application/rss+xml" title="{{.Title}} RSS" href="/rss.xml" />
   {{if .TokensCSS}}<style id="zb-design-tokens">{{.TokensCSS}}</style>{{end}}
   {{range .Stylesheets}}<link rel="stylesheet" href="/themes/{{$.ThemeSlug}}/{{.}}" />
-  {{end}}
+  {{end}}{{if .PluginHeadHTML}}
+  {{.PluginHeadHTML}}{{end}}
 </head>
 <body class="zb-body zb-theme-{{.ThemeSlug}}">
   <a class="zb-skip-link" href="#main-content">Skip to content</a>
@@ -125,7 +128,8 @@ var documentShellTmpl = htmltemplate.Must(htmltemplate.New("document_shell").Par
   <main id="main-content" class="zb-main" role="main">
     {{.MainHTML}}
   </main>
-  {{.FooterHTML}}
+  {{.FooterHTML}}{{if .PluginFooterHTML}}
+  {{.PluginFooterHTML}}{{end}}
 </body>
 </html>
 `))
@@ -160,10 +164,15 @@ type tiptapMark struct {
 	Attrs map[string]any `json:"attrs"`
 }
 
+// RenderHookFunc returns sanitized HTML emitted by plugins for a render hook (head or footer).
+type RenderHookFunc func(ctx context.Context, path, title, themeSlug string) string
+
 // Renderer renders canonical JSON layout trees into auto-escaped semantic HTML.
 type Renderer struct {
-	store    db.Store
-	settings *settings.Service
+	store          db.Store
+	settings       *settings.Service
+	onRenderHead   RenderHookFunc
+	onRenderFooter RenderHookFunc
 }
 
 // NewRenderer constructs a Renderer backed by store and settings.
@@ -172,6 +181,12 @@ func NewRenderer(store db.Store, settingsSvc *settings.Service) *Renderer {
 		store:    store,
 		settings: settingsSvc,
 	}
+}
+
+// SetRenderHooks attaches optional plugin render hooks for head and footer injection.
+func (r *Renderer) SetRenderHooks(headFn, footerFn RenderHookFunc) {
+	r.onRenderHead = headFn
+	r.onRenderFooter = footerFn
 }
 
 // RenderPage renders a complete semantic HTML5 page for the given theme, tokens, and slots.
@@ -198,17 +213,29 @@ func (r *Renderer) RenderPage(ctx context.Context, in PageRenderInput) ([]byte, 
 		title = in.Site.SiteTitle
 	}
 
+	var pluginHead, pluginFooter htmltemplate.HTML
+	if r.onRenderHead != nil {
+		// #nosec G203 -- plugin render snippets are sanitized with bluemonday in internal/plugins.
+		pluginHead = htmltemplate.HTML(r.onRenderHead(ctx, in.CurrentPath, title, in.Theme.Manifest.Slug))
+	}
+	if r.onRenderFooter != nil {
+		// #nosec G203 -- plugin render snippets are sanitized with bluemonday in internal/plugins.
+		pluginFooter = htmltemplate.HTML(r.onRenderFooter(ctx, in.CurrentPath, title, in.Theme.Manifest.Slug))
+	}
+
 	shellData := documentShellData{
-		Title:       title,
-		Description: strings.TrimSpace(in.Description),
-		Canonical:   strings.TrimSpace(in.Canonical),
-		NoIndex:     in.NoIndex,
-		ThemeSlug:   in.Theme.Manifest.Slug,
-		Stylesheets: in.Theme.Manifest.Stylesheets,
-		TokensCSS:   buildTokensCSS(in.Tokens),
-		HeaderHTML:  headerHTML,
-		MainHTML:    mainHTML,
-		FooterHTML:  footerHTML,
+		Title:            title,
+		Description:      strings.TrimSpace(in.Description),
+		Canonical:        strings.TrimSpace(in.Canonical),
+		NoIndex:          in.NoIndex,
+		ThemeSlug:        in.Theme.Manifest.Slug,
+		Stylesheets:      in.Theme.Manifest.Stylesheets,
+		TokensCSS:        buildTokensCSS(in.Tokens),
+		PluginHeadHTML:   pluginHead,
+		HeaderHTML:       headerHTML,
+		MainHTML:         mainHTML,
+		FooterHTML:       footerHTML,
+		PluginFooterHTML: pluginFooter,
 	}
 
 	var buf bytes.Buffer

@@ -12,6 +12,7 @@ import (
 
 	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/plugins"
 )
 
 func (s *Server) handleListMedia(w http.ResponseWriter, r *http.Request) {
@@ -69,6 +70,15 @@ func (s *Server) handleUploadMedia(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.handleDomainError(w, err)
 		return
+	}
+	if s.plugins != nil {
+		s.plugins.OnMediaUpload(r.Context(), plugins.MediaHookPayload{
+			ID:        item.ID,
+			Filename:  item.Filename,
+			MimeType:  item.MimeType,
+			SizeBytes: item.SizeBytes,
+			URL:       item.URL,
+		})
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"item": item})
 }

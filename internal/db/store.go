@@ -179,6 +179,35 @@ type Store interface {
 	UpdateContentHTMLCache(ctx context.Context, id, htmlCache string) error
 	ClearAllContentHTMLCache(ctx context.Context) error
 	ListPublishedContentsByTermSlug(ctx context.Context, taxonomy, termSlug string, limit int) ([]Content, Term, error)
+
+	// Audit Logs (filtered)
+	ListAuditLogsFiltered(ctx context.Context, filter AuditLogFilter) ([]AuditLog, int, error)
+
+	// Plugins
+	UpsertPlugin(ctx context.Context, p Plugin) error
+	GetPluginByID(ctx context.Context, id string) (Plugin, error)
+	ListPlugins(ctx context.Context) ([]Plugin, error)
+	ListEnabledPlugins(ctx context.Context) ([]Plugin, error)
+	UpdatePluginEnabled(ctx context.Context, id string, enabled bool, updatedAt time.Time) error
+	UpdatePluginPermissions(ctx context.Context, id, grantedJSON string, updatedAt time.Time) error
+	UpdatePluginConfig(ctx context.Context, id, configJSON string, updatedAt time.Time) error
+	DeletePlugin(ctx context.Context, id string) error
+
+	// Webhooks & Deliveries
+	CreateWebhook(ctx context.Context, w Webhook) error
+	GetWebhookByID(ctx context.Context, id string) (Webhook, error)
+	ListWebhooks(ctx context.Context) ([]Webhook, error)
+	ListEnabledWebhooks(ctx context.Context) ([]Webhook, error)
+	UpdateWebhook(ctx context.Context, w Webhook) error
+	DeleteWebhook(ctx context.Context, id string) error
+	CreateWebhookDelivery(ctx context.Context, d WebhookDelivery) error
+	ListWebhookDeliveries(ctx context.Context, webhookID string, limit int) ([]WebhookDelivery, error)
+
+	// Backups
+	CreateBackupRecord(ctx context.Context, b BackupRecord) error
+	GetBackupRecord(ctx context.Context, id string) (BackupRecord, error)
+	ListBackupRecords(ctx context.Context, limit int) ([]BackupRecord, error)
+	DeleteBackupRecord(ctx context.Context, id string) error
 }
 
 // SQLStore implements Store on top of *DB (SQLite or PostgreSQL).

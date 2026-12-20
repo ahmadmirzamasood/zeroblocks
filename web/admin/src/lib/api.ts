@@ -18,6 +18,8 @@ export interface SetupStatusResponse {
   site_title: string;
   site_tagline: string;
   site_url: string;
+  turnstile_enabled?: boolean;
+  turnstile_site_key?: string;
 }
 
 export interface UserView {
@@ -185,6 +187,7 @@ export async function login(
   identifier: string,
   password: string,
   totpCode?: string,
+  turnstileToken?: string,
 ): Promise<AuthResponse> {
   const res = await request<AuthResponse>('/api/auth/login', {
     method: 'POST',
@@ -192,6 +195,7 @@ export async function login(
       identifier,
       password,
       totp_code: totpCode ?? '',
+      turnstile_token: turnstileToken ?? '',
     }),
   });
   setCSRFToken(res.csrf_token);
@@ -939,4 +943,270 @@ export async function listImportJobs(): Promise<ImportJobStatus[]> {
 
 export function getImportReportDownloadURL(jobId: string): string {
   return `/api/admin/import/jobs/${encodeURIComponent(jobId)}/report`;
+}
+
+// --- Phase 5: WASM Plugins, Webhooks, Backups, Cloudflare & Audit Logs ---
+
+export interface PluginView {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  author: string;
+  version: string;
+  entrypoint: string;
+  enabled: boolean;
+  permissions: string[];
+  granted_permissions: string[];
+  hooks: string[];
+  config: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WebhookView {
+  id: string;
+  name: string;
+  url: string;
+  events: string[];
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WebhookInput {
+  name: string;
+  url: string;
+  events: string[];
+  secret?: string;
+  enabled: boolean;
+}
+
+export interface WebhookCreateResponse {
+  webhook: WebhookView;
+  secret: string;
+}
+
+export interface WebhookDeliveryView {
+  id: string;
+  webhook_id: string;
+  event: string;
+  request_url: string;
+  status_code: number;
+  attempts: number;
+  success: boolean;
+  error_message: string;
+  response_snippet: string;
+  duration_ms: number;
+  created_at: string;
+}
+
+export interface BackupView {
+  id: string;
+  filename: string;
+  storage_driver: 'local' | 'r2' | string;
+  storage_key: string;
+  size_bytes: number;
+  sha256: string;
+  encrypted: boolean;
+  status: string;
+  error_message?: string;
+  created_at: string;
+}
+
+export interface R2SnapshotObject {
+  key: string;
+  size: number;
+  last_modified: string;
+  etag?: string;
+}
+
+export interface R2RestoreCredentials {
+  account_id: string;
+  endpoint?: string;
+  bucket: string;
+  access_key_id: string;
+  secret_access_key: string;
+  prefix?: string;
+}
+
+export interface AuditLogView {
+  id: string;
+  actor_id: string;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  meta: Record<string, unknown>;
+  ip: string;
+  created_at: string;
+}
+
+export async function listPlugins(): Promise<PluginView[]> {
+  const res = await request<{ plugins: PluginView[] }>('/api/admin/plugins');
+  return res.plugins ?? [];
+}
+
+export async function installPluginZip(file: File): Promise<PluginView> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await request<{ plugin: PluginView }>('/api/admin/plugins/install', {
+    method: 'POST',
+    body: form,
+  });
+  return res.plugin;
+}
+
+export async function setPluginEnabled(id: string, enabled: boolean): Promise<PluginView> {
+  const action = enabled ? 'enable' : 'disable';
+  const res = await request<{ plugin: PluginView }>(
+    `/api/admin/plugins/${encodeURIComponent(id)}/${action}`,
+    { method: 'POST' },
+  );
+  return res.plugin;
+}
+
+export async function updatePluginPermissions(
+  id: string,
+  grantedPermissions: string[],
+): Promise<PluginView> {
+  const res = await request<{ plugin: PluginView }>(
+    `/api/admin/plugins/${encodeURIComponent(id)}/permissions`,
+    {
+      method: 'PUT',
+      body: JSON.stringify({ granted_permissions: grantedPermissions }),
+    },
+  );
+  return res.plugin;
+}
+
+export async function deletePlugin(id: string): Promise<void> {
+  await request<{ status: string }>(`/api/admin/plugins/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function listWebhooks(): Promise<WebhookView[]> {
+  const res = await request<{ webhooks: WebhookView[] }>('/api/admin/webhooks');
+  return res.webhooks ?? [];
+}
+
+export async function createWebhook(payload: WebhookInput): Promise<WebhookCreateResponse> {
+  return request<WebhookCreateResponse>('/api/admin/webhooks', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateWebhook(id: string, payload: WebhookInput): Promise<WebhookView> {
+  const res = await request<{ webhook: WebhookView }>(
+    `/api/admin/webhooks/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    },
+  );
+  return res.webhook;
+}
+
+export async function deleteWebhook(id: string): Promise<void> {
+  await request<{ status: string }>(`/api/admin/webhooks/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function testWebhook(id: string): Promise<WebhookDeliveryView> {
+  const res = await request<{ delivery: WebhookDeliveryView }>(
+    `/api/admin/webhooks/${encodeURIComponent(id)}/test`,
+    { method: 'POST' },
+  );
+  return res.delivery;
+}
+
+export async function listWebhookDeliveries(
+  webhookId?: string,
+  limit = 50,
+): Promise<WebhookDeliveryView[]> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (webhookId) params.set('webhook_id', webhookId);
+  const res = await request<{ deliveries: WebhookDeliveryView[] }>(
+    `/api/admin/webhooks/deliveries?${params.toString()}`,
+  );
+  return res.deliveries ?? [];
+}
+
+export async function listBackups(limit = 50): Promise<BackupView[]> {
+  const res = await request<{ backups: BackupView[] }>(
+    `/api/admin/backups?limit=${limit}`,
+  );
+  return res.backups ?? [];
+}
+
+export async function createBackup(payload: {
+  upload_to_r2: boolean;
+  passphrase?: string;
+}): Promise<BackupView> {
+  const res = await request<{ backup: BackupView }>('/api/admin/backups', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return res.backup;
+}
+
+export function getBackupDownloadURL(id: string): string {
+  return `/api/admin/backups/${encodeURIComponent(id)}/download`;
+}
+
+export async function deleteBackup(id: string): Promise<void> {
+  await request<{ status: string }>(`/api/admin/backups/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function pruneR2Backups(): Promise<{ deleted_keys: string[]; deleted_count: number }> {
+  return request<{ deleted_keys: string[]; deleted_count: number }>(
+    '/api/admin/backups/prune-r2',
+    { method: 'POST' },
+  );
+}
+
+export async function purgeCloudflareCache(): Promise<void> {
+  await request<{ status: string }>('/api/admin/cloudflare/purge', {
+    method: 'POST',
+  });
+}
+
+export async function listSetupR2Snapshots(
+  creds: R2RestoreCredentials,
+): Promise<R2SnapshotObject[]> {
+  const res = await request<{ snapshots: R2SnapshotObject[] }>('/api/setup/r2/list', {
+    method: 'POST',
+    body: JSON.stringify(creds),
+  });
+  return res.snapshots ?? [];
+}
+
+export async function restoreSetupR2Snapshot(
+  payload: R2RestoreCredentials & { key: string; passphrase?: string },
+): Promise<{ status: string }> {
+  return request<{ status: string }>('/api/setup/r2/restore', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listAuditLogs(params?: {
+  action?: string;
+  resource_type?: string;
+  search?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<{ items: AuditLogView[]; total: number }> {
+  const qs = new URLSearchParams();
+  if (params?.action) qs.set('action', params.action);
+  if (params?.resource_type) qs.set('resource_type', params.resource_type);
+  if (params?.search) qs.set('search', params.search);
+  if (params?.limit) qs.set('limit', String(params.limit));
+  if (params?.offset) qs.set('offset', String(params.offset));
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return request<{ items: AuditLogView[]; total: number }>(`/api/admin/audit-logs${suffix}`);
 }

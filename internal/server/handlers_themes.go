@@ -25,6 +25,7 @@ func (s *Server) InvalidateAllCaches(ctx context.Context) {
 	if s.themes != nil {
 		s.themes.InvalidateCache(ctx)
 	}
+	s.triggerCDNPurgeAsync()
 }
 
 func (s *Server) handleListThemes(w http.ResponseWriter, r *http.Request) {
@@ -52,6 +53,10 @@ func (s *Server) handleActivateTheme(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.handleThemeError(w, err)
 		return
+	}
+	s.triggerCDNPurgeAsync()
+	if s.plugins != nil {
+		s.plugins.DispatchWebhookEvent(r.Context(), "theme.updated", map[string]any{"action": "activated", "theme": slug})
 	}
 	writeJSON(w, http.StatusOK, view)
 }
@@ -84,6 +89,7 @@ func (s *Server) handleUpdateThemeTokens(w http.ResponseWriter, r *http.Request)
 		s.handleThemeError(w, err)
 		return
 	}
+	s.triggerCDNPurgeAsync()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"theme_slug": slug,
 		"tokens":     updated,
@@ -185,6 +191,7 @@ func (s *Server) handleUpsertTemplate(w http.ResponseWriter, r *http.Request) {
 		s.handleThemeError(w, err)
 		return
 	}
+	s.triggerCDNPurgeAsync()
 	writeJSON(w, http.StatusOK, item)
 }
 

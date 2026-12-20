@@ -24,12 +24,14 @@ const activeThemeSettingKey = "active_theme"
 
 // ServiceOptions configures the themes Service.
 type ServiceOptions struct {
-	Store        db.Store
-	Settings     *settings.Service
-	DefaultFS    fs.FS
-	ThemesDir    string
-	WorkspaceDir string
-	CacheTTL     time.Duration
+	Store          db.Store
+	Settings       *settings.Service
+	DefaultFS      fs.FS
+	ThemesDir      string
+	WorkspaceDir   string
+	CacheTTL       time.Duration
+	OnRenderHead   RenderHookFunc
+	OnRenderFooter RenderHookFunc
 }
 
 // ThemeView is the API representation of a discovered theme.
@@ -96,11 +98,13 @@ func NewService(opts ServiceOptions) (*Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("initializing theme registry: %w", err)
 	}
+	renderer := NewRenderer(opts.Store, opts.Settings)
+	renderer.SetRenderHooks(opts.OnRenderHead, opts.OnRenderFooter)
 	return &Service{
 		store:    opts.Store,
 		settings: opts.Settings,
 		registry: reg,
-		renderer: NewRenderer(opts.Store, opts.Settings),
+		renderer: renderer,
 		cache:    NewHTMLCache(opts.CacheTTL),
 	}, nil
 }
