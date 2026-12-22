@@ -89,7 +89,7 @@ export function UsersPage({ currentUser }: UsersPageProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Users
@@ -101,14 +101,14 @@ export function UsersPage({ currentUser }: UsersPageProps) {
         <button
           type="button"
           onClick={() => setShowCreate((s) => !s)}
-          className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+          className="zb-btn-primary"
         >
           {showCreate ? 'Close Form' : '+ Add User'}
         </button>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
           {error}
         </div>
       )}
@@ -116,7 +116,7 @@ export function UsersPage({ currentUser }: UsersPageProps) {
       {showCreate && (
         <form
           onSubmit={handleCreate}
-          className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs"
+          className="zb-card p-6"
         >
           <h2 className="text-base font-semibold text-slate-900">Create User</h2>
           {createErr && <p className="mt-2 text-sm text-rose-600">{createErr}</p>}

@@ -14,7 +14,7 @@ import {
   type UserView,
 } from '../lib/api';
 import { DesignTokensDrawer } from '../components/DesignTokensDrawer';
-import { PuckVisualEditor } from '../components/PuckVisualEditor';
+import { VisualBuilderHost } from '../components/VisualBuilderHost';
 
 export interface ThemesPageProps {
   user: UserView;
@@ -157,7 +157,7 @@ export function ThemesPage({ user }: ThemesPageProps) {
             {notice}
           </div>
         )}
-        <PuckVisualEditor
+        <VisualBuilderHost
           title={`Template: ${editingTemplate.name} (${editingTemplate.slot})`}
           theme={activeTheme}
           initialLayout={editingTemplate.layout}
@@ -172,12 +172,12 @@ export function ThemesPage({ user }: ThemesPageProps) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Themes & Visual Builder
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-600">
             Manage zero-build themes, customize global Design Tokens, and edit layout template slots visually.
           </p>
         </div>
@@ -190,7 +190,7 @@ export function ThemesPage({ user }: ThemesPageProps) {
                 setTokensTheme(activeTheme);
                 setDraftTokens({ ...activeTheme.tokens });
               }}
-              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="zb-btn-secondary"
             >
               Customize Design Tokens
             </button>
@@ -208,7 +208,7 @@ export function ThemesPage({ user }: ThemesPageProps) {
                 type="button"
                 disabled={busy}
                 onClick={() => fileInputRef.current?.click()}
-                className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                className="zb-btn-primary"
               >
                 Import Theme (.zip)
               </button>

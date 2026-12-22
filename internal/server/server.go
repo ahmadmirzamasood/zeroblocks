@@ -245,6 +245,7 @@ func (s *Server) registerRoutes() {
 						cr.Get("/", s.handleListContents)
 						cr.Post("/", s.handleCreateContent)
 						cr.Post("/bulk", s.handleBulkContentAction)
+						cr.Post("/preview", s.handlePreviewContent)
 						cr.Get("/{id}", s.handleGetContent)
 						cr.Put("/{id}", s.handleUpdateContent)
 						cr.Delete("/{id}", s.handleDeleteContent)

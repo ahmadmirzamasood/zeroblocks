@@ -471,18 +471,20 @@ func buildCoreBlocks() (map[string]*LoadedBlock, error) {
 				Name:        "heading",
 				Label:       "Heading",
 				Category:    "content",
-				Description: "Section heading (H1–H4)",
+				Description: "Section heading (H1–H6)",
 				Fields: []BlockField{
 					{Name: "text", Label: "Heading Text", Type: "text", Default: "Section Heading", Required: true},
-					{Name: "level", Label: "Level", Type: "select", Default: "h2", Options: []string{"h1", "h2", "h3", "h4"}},
+					{Name: "level", Label: "Level", Type: "select", Default: "h2", Options: []string{"h1", "h2", "h3", "h4", "h5", "h6"}},
 					{Name: "align", Label: "Alignment", Type: "select", Default: "left", Options: []string{"left", "center", "right"}},
 				},
 			},
 			tmpl: `<div class="zb-container zb-block-heading zb-align-{{propStr .Props "align" "left"}}">
-  {{$lvl := propStr .Props "level" "h2"}}
+  {{$lvl := propStr .Props "tag" (propStr .Props "level" "h2")}}
   {{if eq $lvl "h1"}}<h1>{{propStr .Props "text" ""}}</h1>
   {{else if eq $lvl "h3"}}<h3>{{propStr .Props "text" ""}}</h3>
   {{else if eq $lvl "h4"}}<h4>{{propStr .Props "text" ""}}</h4>
+  {{else if eq $lvl "h5"}}<h5>{{propStr .Props "text" ""}}</h5>
+  {{else if eq $lvl "h6"}}<h6>{{propStr .Props "text" ""}}</h6>
   {{else}}<h2>{{propStr .Props "text" ""}}</h2>{{end}}
 </div>`,
 		},
@@ -527,12 +529,13 @@ func buildCoreBlocks() (map[string]*LoadedBlock, error) {
 				Fields: []BlockField{
 					{Name: "label", Label: "Label", Type: "text", Default: "Learn More", Required: true},
 					{Name: "url", Label: "URL", Type: "url", Default: "/"},
-					{Name: "variant", Label: "Variant", Type: "select", Default: "primary", Options: []string{"primary", "secondary"}},
+					{Name: "variant", Label: "Variant", Type: "select", Default: "primary", Options: []string{"primary", "secondary", "outline"}},
+					{Name: "size", Label: "Size", Type: "select", Default: "md", Options: []string{"sm", "md", "lg"}},
 					{Name: "align", Label: "Alignment", Type: "select", Default: "left", Options: []string{"left", "center", "right"}},
 				},
 			},
 			tmpl: `<div class="zb-container zb-block-button zb-align-{{propStr .Props "align" "left"}}">
-  <a class="zb-btn zb-btn-{{propStr .Props "variant" "primary"}}" href="{{safeURL (propStr .Props "url" "/")}}">{{propStr .Props "label" "Learn More"}}</a>
+  {{$size := propStr .Props "size" "md"}}{{$variant := propStr .Props "variant" "primary"}}<a class="zb-btn zb-btn-{{$variant}}"{{if or (ne $size "md") (eq $variant "outline")}} style="{{if eq $size "sm"}}padding:0.45rem 0.9rem;font-size:0.8125rem;{{else if eq $size "lg"}}padding:0.8rem 1.6rem;font-size:1.0625rem;{{end}}{{if eq $variant "outline"}}background:transparent;border:1px solid var(--color-primary,#0f172a);color:var(--color-text,#0f172a);{{end}}"{{end}} href="{{safeURL (propStr .Props "url" "/")}}">{{propStr .Props "label" "Learn More"}}</a>
 </div>`,
 		},
 		{
@@ -568,7 +571,7 @@ func buildCoreBlocks() (map[string]*LoadedBlock, error) {
 					{Name: "size", Label: "Size", Type: "select", Default: "md", Options: []string{"sm", "md", "lg"}},
 				},
 			},
-			tmpl: `<div class="zb-spacer zb-spacer-{{propStr .Props "size" "md"}}" aria-hidden="true"></div>`,
+			tmpl: `{{$height := propInt .Props "height" 0}}{{if gt $height 0}}<div class="zb-spacer" style="height:{{$height}}px" aria-hidden="true"></div>{{else}}<div class="zb-spacer zb-spacer-{{propStr .Props "size" "md"}}" aria-hidden="true"></div>{{end}}`,
 		},
 		{
 			manifest: BlockManifest{

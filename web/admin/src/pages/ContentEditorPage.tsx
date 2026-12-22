@@ -7,6 +7,7 @@ import {
   listRevisions,
   listTerms,
   listThemes,
+  previewContent,
   restoreRevision,
   saveRevision,
   updateContent,
@@ -21,7 +22,7 @@ import {
   type UserView,
 } from '../lib/api';
 import { MediaPickerModal } from '../components/MediaPickerModal';
-import { PuckVisualEditor } from '../components/PuckVisualEditor';
+import { VisualBuilderHost } from '../components/VisualBuilderHost';
 import { TiptapEditor } from '../components/TiptapEditor';
 
 export interface ContentEditorPageProps {
@@ -88,6 +89,10 @@ export function ContentEditorPage({
 
   const [sidebarTab, setSidebarTab] = useState<'settings' | 'seo' | 'revisions'>('settings');
   const [pickerTarget, setPickerTarget] = useState<'featured' | 'og' | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewHTML, setPreviewHTML] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewViewport, setPreviewViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
 
   const canPublish = user.role !== 'contributor' && user.role !== 'subscriber';
 
@@ -136,6 +141,41 @@ export function ContentEditorPage({
   useEffect(() => {
     void loadItem();
   }, [loadItem]);
+
+  async function handlePreview(overrideLayout?: CanonicalLayout) {
+    setPreviewLoading(true);
+    setError('');
+    try {
+      const html = await previewContent({
+        type,
+        title: title.trim() || `Untitled ${labelSingular}`,
+        slug: slug.trim() || undefined,
+        excerpt: excerpt.trim(),
+        editor_mode: editorMode,
+        layout: overrideLayout ?? layout,
+        seo,
+        featured_media_id: featuredMediaID,
+      });
+      setPreviewHTML(html);
+      setPreviewOpen(true);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to render preview. Check your connection or layout and try again.',
+      );
+    } finally {
+      setPreviewLoading(false);
+    }
+  }
+
+  function handleOpenPreviewInNewTab() {
+    if (!previewHTML) return;
+    const blob = new Blob([previewHTML], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
 
   async function handleSave(overrideStatus?: ContentStatus, overrideLayout?: CanonicalLayout) {
     if (!title.trim()) {
@@ -328,6 +368,14 @@ export function ContentEditorPage({
           )}
           <button
             type="button"
+            disabled={previewLoading}
+            onClick={() => void handlePreview()}
+            className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {previewLoading ? 'Loading Preview...' : 'Preview'}
+          </button>
+          <button
+            type="button"
             disabled={saving}
             onClick={() => void handleSave()}
             className="rounded-lg border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
@@ -367,7 +415,7 @@ export function ContentEditorPage({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={`${labelSingular} title...`}
-              className="w-full bg-transparent text-2xl font-semibold text-slate-900 outline-none placeholder:text-slate-300"
+              className="w-full rounded-md bg-transparent text-2xl font-semibold text-slate-900 placeholder:text-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             />
             <div className="flex items-center gap-2 text-xs text-slate-500">
               <span className="font-mono text-slate-400">
@@ -378,21 +426,31 @@ export function ContentEditorPage({
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
                 placeholder="auto-generated-from-title"
-                className="flex-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs text-slate-700 outline-none focus:border-slate-900"
+                className="flex-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs text-slate-700 focus-visible:border-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900"
               />
             </div>
           </div>
 
           {editorMode === 'visual' && activeTheme ? (
-            <PuckVisualEditor
+            <VisualBuilderHost
+              fullScreen
               title={title || `Untitled ${labelSingular}`}
               theme={activeTheme}
               initialLayout={layout}
               saving={saving}
+              status={isNew ? 'draft' : status}
+              canPublish={canPublish}
+              previewing={previewLoading}
+              onPreview={() => void handlePreview()}
+              onClose={() => setEditorMode('document')}
               onChange={(nextLayout) => setLayout(nextLayout)}
               onSave={(nextLayout) => {
                 setLayout(nextLayout);
                 return handleSave(undefined, nextLayout);
+              }}
+              onPublish={(nextLayout) => {
+                setLayout(nextLayout);
+                return handleSave('published', nextLayout);
               }}
             />
           ) : (
@@ -412,7 +470,7 @@ export function ContentEditorPage({
               value={excerpt}
               onChange={(e) => setExcerpt(e.target.value)}
               placeholder="Short summary used in RSS feeds, cards, and meta fallback..."
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-900"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus-visible:border-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900"
             />
           </div>
         </div>
@@ -730,6 +788,85 @@ export function ContentEditorPage({
         onSelect={handleMediaSelected}
         imagesOnly
       />
+
+      {previewOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="preview-dialog-title"
+          tabIndex={-1}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setPreviewOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex flex-col bg-slate-900/75 backdrop-blur-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">
+                Preview
+              </span>
+              <span id="preview-dialog-title" className="text-sm font-semibold text-slate-900">
+                {title || `Untitled ${labelSingular}`}
+              </span>
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium capitalize text-slate-600">
+                {isNew ? 'Unsaved Draft' : status}
+              </span>
+            </div>
+
+            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs">
+              {(['desktop', 'tablet', 'mobile'] as const).map((vp) => (
+                <button
+                  key={vp}
+                  type="button"
+                  onClick={() => setPreviewViewport(vp)}
+                  className={`rounded-md px-2.5 py-1 font-medium capitalize transition ${
+                    previewViewport === vp
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {vp}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleOpenPreviewInNewTab}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Open in New Tab <span aria-hidden="true">↗</span>
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setPreviewOpen(false)}
+                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-1 justify-center overflow-auto overscroll-contain bg-slate-100 p-4">
+            <iframe
+              title="Content Preview"
+              srcDoc={previewHTML}
+              className="h-full rounded-xl border border-slate-200 bg-white shadow-lg transition-[width] duration-200 ease-out motion-reduce:transition-none"
+              style={{
+                width:
+                  previewViewport === 'desktop'
+                    ? '100%'
+                    : previewViewport === 'tablet'
+                      ? '768px'
+                      : '375px',
+                maxWidth: '100%',
+              }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
