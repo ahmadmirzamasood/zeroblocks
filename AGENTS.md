@@ -14,7 +14,7 @@ ZeroBlocks is a Go web CMS compiled into a single static binary (`CGO_ENABLED=0`
 ## Core Engineering Rules
 
 1. **Single Binary Build**: Never introduce runtime dependencies on Node.js, PHP, ImageMagick, or CGO for default builds.
-2. **Canonical JSON Layout Tree**: Templates, Tiptap document blocks, and Puck visual layouts share one JSON schema rendered server-side to HTML with zero builder JS shipped to public pages.
+2. **Canonical JSON Layout Tree**: Templates, Tiptap document blocks, and Craft.js visual layouts share one JSON schema rendered server-side to HTML with zero builder JS shipped to public pages.
 3. **Dual-Database Compatibility**: Keep all SQL compatible with SQLite WAL and PostgreSQL via `internal/db`. Always use parameterized queries, ULID/UUID string primary keys, and UTC timestamps.
 4. **Cloud Interfaces (V1)**: Keep the app 100% functional offline/self-hosted. Optional V1 cloud adapters target Cloudflare only (R2 storage/backups, CDN cache purge, Turnstile, optional `cloudflared` profile) behind `StorageProvider`, `CachePurger`, and `CaptchaProvider`.
 5. **Security by Default**: Follow all controls in `Security.md` (auto-escaped templates, `bluemonday` HTML sanitization, magic-byte upload checks, zip-slip guards, SSRF-safe HTTP client, RBAC in service layer).
@@ -30,7 +30,7 @@ ZeroBlocks is a Go web CMS compiled into a single static binary (`CGO_ENABLED=0`
 ## Admin Frontend (`web/admin/`) Rules
 
 - React 19 + TypeScript (strict mode) + Vite + Tailwind CSS, built to `web/admin/dist` for `//go:embed`.
-- Document editor uses Tiptap (ProseMirror JSON); visual layout editor uses Puck inside an isolated `iframe` canvas with Desktop/Tablet/Mobile toggles and undo/redo.
+- Document editor uses Tiptap (ProseMirror JSON); visual layout editor uses Craft.js (`web/plugins/elementor-builder`) with an in-page canvas, Desktop/Tablet/Mobile toggles, and undo/redo.
 - Never use `dangerouslySetInnerHTML` on unsanitized content.
 - Centralize API client and types in `src/lib/api.ts`, use relative `/api/...` paths, and include CSRF tokens on every mutating cookie-authenticated request.
 - Verify with `npm run typecheck`, `npm run lint`, and `npm run build` before opening a PR.

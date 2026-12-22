@@ -154,21 +154,23 @@ export function ContentListPage({ type, user, onNavigate }: ContentListPageProps
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">{labelPlural}</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{labelPlural}</h1>
+          <p className="text-xs tabular-nums text-slate-500">
             {total} {total === 1 ? labelSingular.toLowerCase() : labelPlural.toLowerCase()}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
           {type === 'post' && (
-            <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-medium">
+            <div role="tablist" aria-label="Post views" className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs font-medium">
               <button
                 type="button"
+                role="tab"
+                aria-selected={tab === 'list'}
                 onClick={() => setTab('list')}
-                className={`rounded-md px-3 py-1.5 ${
+                className={`rounded-md px-3 py-1.5 transition-colors ${
                   tab === 'list' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -176,8 +178,10 @@ export function ContentListPage({ type, user, onNavigate }: ContentListPageProps
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={tab === 'taxonomies'}
                 onClick={() => setTab('taxonomies')}
-                className={`rounded-md px-3 py-1.5 ${
+                className={`rounded-md px-3 py-1.5 transition-colors ${
                   tab === 'taxonomies' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -190,9 +194,9 @@ export function ContentListPage({ type, user, onNavigate }: ContentListPageProps
             <button
               type="button"
               onClick={() => onNavigate(`${basePath}/new`)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
+              className="zb-btn-primary"
             >
-              <IconPlus className="h-3.5 w-3.5" />
+              <IconPlus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>New {labelSingular}</span>
             </button>
           )}
@@ -362,22 +366,24 @@ export function ContentListPage({ type, user, onNavigate }: ContentListPageProps
       ) : (
         <>
           {/* Filter & Search Bar */}
-          <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3">
-            <div className="flex min-w-52 flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
-              <IconSearch className="h-4 w-4 text-slate-400" />
+          <div className="zb-card flex flex-wrap items-center gap-3 p-3">
+            <div className="flex min-w-52 flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-1.5">
+              <IconSearch className="h-4 w-4 text-slate-400" aria-hidden="true" />
               <input
                 type="text"
+                aria-label={`Search ${labelPlural.toLowerCase()}`}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder={`Search ${labelPlural.toLowerCase()} by title or slug...`}
-                className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                placeholder={`Search ${labelPlural.toLowerCase()} by title or slug…`}
+                className="w-full rounded bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
               />
             </div>
 
             <select
+              aria-label="Filter by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-slate-900"
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus-visible:border-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900"
             >
               <option value="">All Active Statuses</option>
               <option value="published">Published</option>
@@ -389,9 +395,10 @@ export function ContentListPage({ type, user, onNavigate }: ContentListPageProps
 
             {type === 'post' && categories.length > 0 && (
               <select
+                aria-label="Filter by category"
                 value={termFilter}
                 onChange={(e) => setTermFilter(e.target.value)}
-                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-slate-900"
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 focus-visible:border-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900"
               >
                 <option value="">All Categories</option>
                 {categories.map((cat) => (
@@ -447,7 +454,7 @@ export function ContentListPage({ type, user, onNavigate }: ContentListPageProps
           )}
 
           {/* Table */}
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="zb-card overflow-hidden">
             {loading ? (
               <div className="p-10 text-center text-sm text-slate-500">Loading...</div>
             ) : items.length === 0 ? (
@@ -504,7 +511,7 @@ export function ContentListPage({ type, user, onNavigate }: ContentListPageProps
                         </td>
                         <td className="px-4 py-3">
                           <span
-                            className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium capitalize ${STATUS_BADGES[item.status]}`}
+                            className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${STATUS_BADGES[item.status]}`}
                           >
                             {item.status}
                           </span>
@@ -518,7 +525,7 @@ export function ContentListPage({ type, user, onNavigate }: ContentListPageProps
                                 return (
                                   <span
                                     key={tid}
-                                    className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600"
+                                    className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600"
                                   >
                                     {t.name}
                                   </span>
@@ -527,7 +534,7 @@ export function ContentListPage({ type, user, onNavigate }: ContentListPageProps
                             </div>
                           </td>
                         )}
-                        <td className="px-4 py-3 text-xs text-slate-500">
+                        <td className="px-4 py-3 text-xs tabular-nums text-slate-500">
                           {new Date(item.updated_at).toLocaleDateString()}
                         </td>
                         <td className="px-4 py-3 text-right">

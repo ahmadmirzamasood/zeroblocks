@@ -15,6 +15,7 @@ coverage.html
 
 # Local data, SQLite databases & backups
 /data/
+/test-data/
 *.db
 *.db-shm
 *.db-wal

@@ -6,12 +6,12 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint .",
+    "lint": "cd .. && eslint -c admin/eslint.config.js admin plugins",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@puckeditor/core": "^0.24.3",
+    "@craftjs/core": "^0.2.12",
     "@tiptap/extension-image": "^3.35.3",
     "@tiptap/extension-link": "^3.35.3",
     "@tiptap/extension-placeholder": "^3.35.3",

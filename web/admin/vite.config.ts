@@ -2,10 +2,21 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
+const resolveLocal = (rel: string) =>
+  decodeURIComponent(new URL(rel, import.meta.url).pathname).replace(/^\/([A-Za-z]:)/, '$1');
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  resolve: {
+    alias: {
+      '@craftjs/core': resolveLocal('./node_modules/@craftjs/core'),
+      react: resolveLocal('./node_modules/react'),
+      'react-dom': resolveLocal('./node_modules/react-dom'),
+    },
+  },
   server: {
     port: 5173,
+    fs: { allow: ['..'] },
     proxy: {
       '/api': {
         target: 'http://localhost:8080',

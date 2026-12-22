@@ -32,7 +32,7 @@ const (
 
 	// EditorDocument uses the Tiptap canonical JSON document editor.
 	EditorDocument = "document"
-	// EditorVisual uses the Puck visual layout editor (Phase 3).
+	// EditorVisual uses the Craft.js visual layout editor.
 	EditorVisual = "visual"
 
 	// TaxonomyCategory identifies hierarchical categories.

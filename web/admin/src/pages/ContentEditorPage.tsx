@@ -22,7 +22,7 @@ import {
   type UserView,
 } from '../lib/api';
 import { MediaPickerModal } from '../components/MediaPickerModal';
-import { PuckVisualEditor } from '../components/PuckVisualEditor';
+import { VisualBuilderHost } from '../components/VisualBuilderHost';
 import { TiptapEditor } from '../components/TiptapEditor';
 
 export interface ContentEditorPageProps {
@@ -159,7 +159,11 @@ export function ContentEditorPage({
       setPreviewHTML(html);
       setPreviewOpen(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Preview failed');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to render preview. Check your connection or layout and try again.',
+      );
     } finally {
       setPreviewLoading(false);
     }
@@ -411,7 +415,7 @@ export function ContentEditorPage({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={`${labelSingular} title...`}
-              className="w-full bg-transparent text-2xl font-semibold text-slate-900 outline-none placeholder:text-slate-300"
+              className="w-full rounded-md bg-transparent text-2xl font-semibold text-slate-900 placeholder:text-slate-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
             />
             <div className="flex items-center gap-2 text-xs text-slate-500">
               <span className="font-mono text-slate-400">
@@ -422,13 +426,13 @@ export function ContentEditorPage({
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
                 placeholder="auto-generated-from-title"
-                className="flex-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs text-slate-700 outline-none focus:border-slate-900"
+                className="flex-1 rounded border border-slate-200 bg-slate-50 px-2 py-1 font-mono text-xs text-slate-700 focus-visible:border-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900"
               />
             </div>
           </div>
 
           {editorMode === 'visual' && activeTheme ? (
-            <PuckVisualEditor
+            <VisualBuilderHost
               fullScreen
               title={title || `Untitled ${labelSingular}`}
               theme={activeTheme}
@@ -466,7 +470,7 @@ export function ContentEditorPage({
               value={excerpt}
               onChange={(e) => setExcerpt(e.target.value)}
               placeholder="Short summary used in RSS feeds, cards, and meta fallback..."
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-slate-900"
+              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 focus-visible:border-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900"
             />
           </div>
         </div>
@@ -786,16 +790,25 @@ export function ContentEditorPage({
       />
 
       {previewOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/75 backdrop-blur-xs">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="preview-dialog-title"
+          tabIndex={-1}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setPreviewOpen(false);
+          }}
+          className="fixed inset-0 z-50 flex flex-col bg-slate-900/75 backdrop-blur-xs"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[11px] font-semibold text-white">
+              <span className="rounded-md bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">
                 Preview
               </span>
-              <span className="text-sm font-semibold text-slate-900">
+              <span id="preview-dialog-title" className="text-sm font-semibold text-slate-900">
                 {title || `Untitled ${labelSingular}`}
               </span>
-              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium capitalize text-slate-600">
+              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium capitalize text-slate-600">
                 {isNew ? 'Unsaved Draft' : status}
               </span>
             </div>
@@ -823,10 +836,11 @@ export function ContentEditorPage({
                 onClick={handleOpenPreviewInNewTab}
                 className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
               >
-                Open in New Tab ↗
+                Open in New Tab <span aria-hidden="true">↗</span>
               </button>
               <button
                 type="button"
+                autoFocus
                 onClick={() => setPreviewOpen(false)}
                 className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
               >
@@ -835,11 +849,11 @@ export function ContentEditorPage({
             </div>
           </div>
 
-          <div className="flex flex-1 justify-center overflow-auto bg-slate-100 p-4">
+          <div className="flex flex-1 justify-center overflow-auto overscroll-contain bg-slate-100 p-4">
             <iframe
               title="Content Preview"
               srcDoc={previewHTML}
-              className="h-full rounded-xl border border-slate-200 bg-white shadow-lg transition-all duration-200"
+              className="h-full rounded-xl border border-slate-200 bg-white shadow-lg transition-[width] duration-200 ease-out motion-reduce:transition-none"
               style={{
                 width:
                   previewViewport === 'desktop'

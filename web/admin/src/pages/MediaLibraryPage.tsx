@@ -136,15 +136,15 @@ export function MediaLibraryPage({ user }: MediaLibraryPageProps) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Media Library</h1>
-          <p className="text-sm text-slate-500">{total} assets</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Media Library</h1>
+          <p className="text-xs tabular-nums text-slate-500">{total} assets</p>
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800">
-          <IconUpload className="h-3.5 w-3.5" />
-          <span>{uploading ? 'Uploading...' : 'Upload Files'}</span>
+        <label className="zb-btn-primary cursor-pointer">
+          <IconUpload className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{uploading ? 'Uploading…' : 'Upload Files'}</span>
           <input
             type="file"
             multiple

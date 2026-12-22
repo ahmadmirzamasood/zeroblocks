@@ -1,0 +1,20 @@
+{
+  "id": "elementor-builder",
+  "name": "ZeroBlocks Visual Builder",
+  "version": "1.0.0",
+  "tier": "free",
+  "description": "Full-featured Elementor-style visual page builder plugin for ZeroBlocks with Flexbox/Grid containers, responsive design controls, global design system, workflow tools, and 25+ free widgets.",
+  "entry": "./src/index.ts",
+  "capabilities": [
+    "visual-editor",
+    "flexbox-grid-containers",
+    "responsive-breakpoints",
+    "global-design-system",
+    "navigator",
+    "finder",
+    "history",
+    "copy-paste-style",
+    "dark-mode",
+    "templates-library"
+  ]
+}

@@ -90,7 +90,7 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
 
   return (
     <div className="space-y-6">
-      <div>
+      <div className="border-b border-slate-200/80 pb-4">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
           Settings
         </h1>
@@ -101,11 +101,13 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1 border-b border-slate-200">
+      <div role="tablist" aria-label="Settings sections" className="flex flex-wrap gap-1 border-b border-slate-200">
         {TABS.map((tab) => (
           <button
             key={tab.id}
             type="button"
+            role="tab"
+            aria-selected={activeTab === tab.id}
             onClick={() => {
               setActiveTab(tab.id);
               setMessage('');
@@ -122,7 +124,7 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
         ))}
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-white p-6">
+      <div className="zb-card p-6">
         {loading ? (
           <p className="text-sm text-slate-500">Loading settings...</p>
         ) : (

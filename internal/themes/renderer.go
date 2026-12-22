@@ -147,8 +147,9 @@ type canonicalLayout struct {
 }
 
 type puckBlock struct {
-	Type  string         `json:"type"`
-	Props map[string]any `json:"props"`
+	Type     string         `json:"type"`
+	Props    map[string]any `json:"props"`
+	Children []puckBlock    `json:"children,omitempty"`
 }
 
 type tiptapNode struct {
@@ -284,42 +285,79 @@ func (r *Renderer) RenderLayoutFragment(
 		_ = json.Unmarshal(layout.Content, &blocks)
 	}
 
+	sheet := newBuilderSheet(trimmed)
+	rendered, err := r.renderVisualBlocks(ctx, theme, blocks, sheet, site, post, posts, archive)
+	if err != nil {
+		return "", err
+	}
+
+	// #nosec G203 -- HTML comes from auto-escaped html/template blocks; builder CSS values and identifiers pass strict allowlists.
+	return htmltemplate.HTML(sheet.styleTag() + rendered), nil
+}
+
+// renderVisualBlocks renders blocks and nested containers, collecting per-element CSS in sheet.
+func (r *Renderer) renderVisualBlocks(
+	ctx context.Context,
+	theme *Theme,
+	blocks []puckBlock,
+	sheet *builderSheet,
+	site SiteContext,
+	post *RenderPost,
+	posts []RenderPost,
+	archive RenderArchive,
+) (string, error) {
 	var out strings.Builder
 	for _, blk := range blocks {
 		bType := strings.TrimSpace(blk.Type)
 		if bType == "" {
 			continue
 		}
-		loaded, ok := theme.Blocks[bType]
-		if !ok {
-			// Try lowercase lookup for Puck PascalCase component names if any.
-			loaded, ok = theme.Blocks[strings.ToLower(bType)]
-		}
-		if !ok {
+
+		// Handle Flexbox/Grid nested Container blocks.
+		if bType == "container" {
+			childrenHTML, err := r.renderVisualBlocks(ctx, theme, blk.Children, sheet, site, post, posts, archive)
+			if err != nil {
+				return "", err
+			}
+			out.WriteString(sheet.container(blk.Props, childrenHTML))
+			out.WriteByte('\n')
 			continue
 		}
 
-		data := BlockRenderData{
-			Props:   blk.Props,
-			Site:    site,
-			Post:    post,
-			Posts:   posts,
-			Archive: archive,
+		loaded, ok := theme.Blocks[bType]
+		if !ok {
+			loaded, ok = theme.Blocks[strings.ToLower(bType)]
+		}
+		if ok {
+			data := BlockRenderData{
+				Props:   blk.Props,
+				Site:    site,
+				Post:    post,
+				Posts:   posts,
+				Archive: archive,
+			}
+			r.populateDynamicBindings(ctx, bType, blk.Props, &data)
+
+			var blockBuf bytes.Buffer
+			if err := loaded.Template.Execute(&blockBuf, data); err != nil {
+				return "", fmt.Errorf("executing block %q: %w", bType, err)
+			}
+			out.WriteString(sheet.wrapStyled(blk.Props, blockBuf.String()))
+			out.WriteByte('\n')
+			continue
 		}
 
-		// Populate dynamic CMS bindings on demand.
-		r.populateDynamicBindings(ctx, bType, blk.Props, &data)
-
-		var blockBuf bytes.Buffer
-		if err := loaded.Template.Execute(&blockBuf, data); err != nil {
-			return "", fmt.Errorf("executing block %q: %w", bType, err)
+		// Built-in visual builder widgets that no theme overrides.
+		widgetHTML, err := renderBuilderWidget(bType, blk.Props, sheet)
+		if err != nil {
+			return "", err
 		}
-		out.WriteString(blockBuf.String())
-		out.WriteByte('\n')
+		if widgetHTML != "" {
+			out.WriteString(sheet.wrapStyled(blk.Props, widgetHTML))
+			out.WriteByte('\n')
+		}
 	}
-
-	// #nosec G203 -- HTML is generated strictly by Go html/template auto-escaped block templates.
-	return htmltemplate.HTML(out.String()), nil
+	return out.String(), nil
 }
 
 // RenderContentBody renders a content item's layout_json into HTML (supporting both document and visual modes).

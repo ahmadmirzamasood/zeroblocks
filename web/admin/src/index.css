@@ -1,1 +1,59 @@
 @import "tailwindcss";
+@source "../../plugins/elementor-builder/src";
+
+@layer base {
+  :root {
+    --zb-bg: #f6f7f9;
+    --zb-surface: #ffffff;
+    --zb-surface-muted: #f8fafc;
+    --zb-border: #e2e5ea;
+    --zb-border-strong: #cbd2db;
+    --zb-ink: #0f172a;
+    --zb-ink-muted: #475569;
+    --zb-accent: #0f172a;
+    --zb-accent-hover: #1e293b;
+  }
+
+  html {
+    background-color: var(--zb-bg);
+    color: var(--zb-ink);
+  }
+
+  body {
+    background-color: var(--zb-bg);
+    color: var(--zb-ink);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+@layer components {
+  .zb-card {
+    @apply rounded-xl border border-slate-200/90 bg-white shadow-[0_1px_2px_0_rgb(15_23_42/0.04)];
+  }
+
+  .zb-card-muted {
+    @apply rounded-xl border border-slate-200/80 bg-slate-50/70;
+  }
+
+  .zb-btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white shadow-[0_1px_2px_0_rgb(15_23_42/0.12)] transition-[background-color,transform] duration-150 ease-out hover:bg-slate-800 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none;
+  }
+
+  .zb-btn-secondary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-[0_1px_1px_0_rgb(15_23_42/0.03)] transition-[background-color,border-color,transform] duration-150 ease-out hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none;
+  }
+
+  .zb-input {
+    @apply w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus-visible:border-slate-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900;
+  }
+}
