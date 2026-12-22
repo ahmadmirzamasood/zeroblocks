@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { TurnstileWidget } from '../components/TurnstileWidget';
 import { ApiError, login, type AuthResponse } from '../lib/api';
 
 interface LoginPageProps {
@@ -18,6 +19,7 @@ export function LoginPage({
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [turnstileToken, setTurnstileToken] = useState('');
+  const [challenge, setChallenge] = useState(0);
   const [needsTOTP, setNeedsTOTP] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -32,10 +34,13 @@ export function LoginPage({
         identifier.trim(),
         password,
         needsTOTP ? totpCode.trim() : undefined,
-        turnstileEnabled ? turnstileToken.trim() : undefined,
+        turnstileEnabled ? turnstileToken : undefined,
       );
       onSuccess(auth);
     } catch (err: unknown) {
+      // Turnstile tokens are single-use, so every further attempt needs a new challenge.
+      setTurnstileToken('');
+      setChallenge((n) => n + 1);
       if (err instanceof ApiError) {
         if (err.code === 'totp_required') {
           setNeedsTOTP(true);
@@ -127,26 +132,17 @@ export function LoginPage({
             </div>
           )}
 
-          {turnstileEnabled && (
-            <div>
-              <label htmlFor="login-turnstile" className="mb-1.5 block text-xs font-medium text-slate-700">
-                Cloudflare Turnstile Token
-              </label>
-              <input
-                id="login-turnstile"
-                type="text"
-                required
-                value={turnstileToken}
-                onChange={(e) => setTurnstileToken(e.target.value)}
-                placeholder={turnstileSiteKey ? `Site key: ${turnstileSiteKey}` : 'Turnstile token'}
-                className="zb-input font-mono text-xs"
-              />
-            </div>
+          {turnstileEnabled && turnstileSiteKey && (
+            <TurnstileWidget
+              key={challenge}
+              siteKey={turnstileSiteKey}
+              onToken={setTurnstileToken}
+            />
           )}
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || (turnstileEnabled && !turnstileToken)}
             className="zb-btn-primary w-full py-2.5 text-sm font-semibold"
           >
             {submitting ? 'Signing in…' : 'Sign In'}

@@ -232,7 +232,7 @@ func (s *Server) handlePublicSSR(w http.ResponseWriter, r *http.Request) {
 		if cleanPath != "/" {
 			cleanPath = strings.TrimRight(cleanPath, "/")
 		}
-		if redir, err := s.store.GetRedirectBySourcePath(r.Context(), cleanPath); err == nil && redir.TargetURL != "" {
+		if redir, err := s.store.GetRedirectBySourcePath(r.Context(), cleanPath); err == nil && redir.TargetURL != "" && !s.themes.ServesContent(r.Context(), cleanPath) {
 			_ = s.store.IncrementRedirectHit(r.Context(), redir.ID, time.Now().UTC())
 			code := redir.StatusCode
 			if code < 300 || code >= 400 {
@@ -247,6 +247,12 @@ func (s *Server) handlePublicSSR(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.logger.Error("rendering public page", "path", r.URL.Path, "error", err)
 		http.Error(w, "failed to render page", http.StatusInternalServerError)
+		return
+	}
+	if res.RedirectTo != "" {
+		// Not cacheable: browsers keep 301s indefinitely, which would loop if the pattern is changed back.
+		w.Header().Set("Cache-Control", "no-cache")
+		http.Redirect(w, r, res.RedirectTo, res.Status)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

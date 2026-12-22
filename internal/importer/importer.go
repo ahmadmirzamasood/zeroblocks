@@ -25,6 +25,7 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/netutil"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/permalink"
 )
 
 // ImportOptions controls optional behaviors during a WXR import.
@@ -363,6 +364,7 @@ func (s *Service) executeImport(
 	// Phase B: Transactional database commit for authors, taxonomies, content, comments, menus, redirects.
 	s.updateProgress(jobID, "Committing authors, taxonomies, and content", processed, totalSteps)
 
+	links := permalink.Load(ctx, s.store)
 	err := s.store.WithTx(ctx, func(txStore db.Store) error {
 		now := time.Now().UTC()
 
@@ -410,7 +412,7 @@ func (s *Service) executeImport(
 			if baseSlug == "" {
 				baseSlug = "untitled"
 			}
-			slug, err := resolveUniqueSlugTx(ctx, txStore, contentType, baseSlug)
+			slug, err := resolveUniqueSlugTx(ctx, txStore, links, contentType, baseSlug)
 			if err != nil {
 				return err
 			}
@@ -503,10 +505,7 @@ func (s *Service) executeImport(
 				report.Counts.Pages++
 			}
 
-			targetPath := "/" + slug
-			if contentType == content.TypePost {
-				targetPath = "/blog/" + slug
-			}
+			targetPath := links.Path(row)
 			if item.PostID != "" {
 				wpPostIDToPath[item.PostID] = targetPath
 			}
@@ -1104,10 +1103,18 @@ func importMenusTx(
 	return imported, nil
 }
 
-func resolveUniqueSlugTx(ctx context.Context, txStore db.Store, contentType, base string) (string, error) {
+func resolveUniqueSlugTx(ctx context.Context, txStore db.Store, links permalink.Set, contentType, base string) (string, error) {
 	candidate := base
 	for i := 2; i < 1000; i++ {
-		_, err := txStore.GetContentBySlug(ctx, contentType, candidate)
+		blocked, err := links.SlugBlocked(ctx, txStore, contentType, candidate)
+		if err != nil {
+			return "", err
+		}
+		if blocked {
+			candidate = fmt.Sprintf("%s-%d", base, i)
+			continue
+		}
+		_, err = txStore.GetContentBySlug(ctx, contentType, candidate)
 		if errors.Is(err, db.ErrNotFound) {
 			return candidate, nil
 		}

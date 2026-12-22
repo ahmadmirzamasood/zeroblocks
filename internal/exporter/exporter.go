@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/media"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/permalink"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/themes"
 )
@@ -142,14 +144,26 @@ func Export(ctx context.Context, opts Options) (Summary, error) {
 	}
 	summary.Pages++
 
-	blogRes, err := opts.Themes.RenderPublicPath(ctx, "/blog")
-	if err != nil {
-		return Summary{}, fmt.Errorf("rendering /blog: %w", err)
+	// exportArchive renders an archive and all of its follow-up pages.
+	exportArchive := func(base string) error {
+		for page := 1; ; page++ {
+			urlPath := themes.ArchivePagePath(base, page)
+			res, err := opts.Themes.RenderPublicPath(ctx, urlPath)
+			if err != nil {
+				return fmt.Errorf("rendering archive %s: %w", urlPath, err)
+			}
+			if page > 1 && res.Status == http.StatusNotFound {
+				return nil
+			}
+			if err := writeStatic(path.Join(urlPath[1:], "index.html"), res.HTML); err != nil {
+				return err
+			}
+			summary.Archives++
+		}
 	}
-	if err := writeStatic("blog/index.html", blogRes.HTML); err != nil {
+	if err := exportArchive("/blog"); err != nil {
 		return Summary{}, err
 	}
-	summary.Archives++
 
 	// 2. Render 404 page.
 	notFoundRes, err := opts.Themes.RenderPublicPath(ctx, "/__zeroblocks_static_404__")
@@ -165,6 +179,7 @@ func Export(ctx context.Context, opts Options) (Summary, error) {
 	if err != nil {
 		return Summary{}, fmt.Errorf("listing published contents: %w", err)
 	}
+	links := permalink.Load(ctx, opts.Store)
 	publishedPosts := make([]db.Content, 0)
 	for _, item := range published {
 		slug := strings.Trim(strings.TrimSpace(item.Slug), "/")
@@ -173,20 +188,20 @@ func Export(ctx context.Context, opts Options) (Summary, error) {
 		}
 		if item.Type == content.TypePost {
 			publishedPosts = append(publishedPosts, item)
-			res, err := opts.Themes.RenderPublicPath(ctx, "/blog/"+slug)
+			res, err := opts.Themes.RenderPublicPath(ctx, links.Path(item))
 			if err != nil {
 				return Summary{}, fmt.Errorf("rendering post %q: %w", slug, err)
 			}
-			if err := writeStatic(path.Join("blog", slug, "index.html"), res.HTML); err != nil {
+			if err := writeStatic(path.Join(links.Path(item)[1:], "index.html"), res.HTML); err != nil {
 				return Summary{}, err
 			}
 			summary.Posts++
 		} else {
-			res, err := opts.Themes.RenderPublicPath(ctx, "/"+slug)
+			res, err := opts.Themes.RenderPublicPath(ctx, links.Path(item))
 			if err != nil {
 				return Summary{}, fmt.Errorf("rendering page %q: %w", slug, err)
 			}
-			if err := writeStatic(path.Join(slug, "index.html"), res.HTML); err != nil {
+			if err := writeStatic(path.Join(links.Path(item)[1:], "index.html"), res.HTML); err != nil {
 				return Summary{}, err
 			}
 			summary.Pages++
@@ -204,14 +219,9 @@ func Export(ctx context.Context, opts Options) (Summary, error) {
 			if slug == "" || strings.Contains(slug, "..") {
 				continue
 			}
-			res, err := opts.Themes.RenderPublicPath(ctx, "/"+taxonomy+"/"+slug)
-			if err != nil {
-				return Summary{}, fmt.Errorf("rendering %s archive %q: %w", taxonomy, slug, err)
-			}
-			if err := writeStatic(path.Join(taxonomy, slug, "index.html"), res.HTML); err != nil {
+			if err := exportArchive("/" + taxonomy + "/" + slug); err != nil {
 				return Summary{}, err
 			}
-			summary.Archives++
 		}
 	}
 
@@ -255,13 +265,28 @@ func Export(ctx context.Context, opts Options) (Summary, error) {
 
 	// 7. Generate sitemap.xml, robots.txt, and rss.xml.
 	siteTitle, siteTagline, baseURL, allowIndex := resolveSiteMeta(ctx, opts.Settings, opts.BaseURL)
-	if err := exportFeeds(writeStatic, siteTitle, siteTagline, baseURL, allowIndex, published, publishedPosts); err != nil {
+	if err := exportFeeds(writeStatic, siteTitle, siteTagline, baseURL, allowIndex, links, published, publishedPosts); err != nil {
 		return Summary{}, err
 	}
 
 	// 8. Export _redirects file if redirects exist.
 	redirects, err := opts.Store.ListRedirects(ctx)
-	if err == nil && len(redirects) > 0 {
+	if err != nil {
+		return Summary{}, fmt.Errorf("listing redirects: %w", err)
+	}
+	taken := make(map[string]bool, len(published))
+	for _, item := range published {
+		taken[links.Path(item)] = true
+	}
+	for _, item := range published {
+		for _, old := range links.OldPaths(item) {
+			if !taken[old] {
+				taken[old] = true
+				redirects = append(redirects, db.Redirect{SourcePath: old, TargetURL: links.Path(item), StatusCode: http.StatusMovedPermanently})
+			}
+		}
+	}
+	if len(redirects) > 0 {
 		var buf strings.Builder
 		for _, r := range redirects {
 			src := strings.TrimSpace(r.SourcePath)
@@ -386,6 +411,7 @@ func exportFeeds(
 	writeStatic func(relSlash string, data []byte) error,
 	siteTitle, siteTagline, baseURL string,
 	allowIndex bool,
+	links permalink.Set,
 	published []db.Content,
 	publishedPosts []db.Content,
 ) error {
@@ -404,10 +430,7 @@ func exportFeeds(
 		if seo.NoIndex {
 			continue
 		}
-		loc := baseURL + "/" + item.Slug
-		if item.Type == content.TypePost {
-			loc = baseURL + "/blog/" + item.Slug
-		}
+		loc := baseURL + links.Path(item)
 		urlSet.URLs = append(urlSet.URLs, sitemapURL{
 			Loc:     loc,
 			LastMod: item.UpdatedAt.UTC().Format(time.RFC3339),
@@ -450,7 +473,7 @@ func exportFeeds(
 		limit = 50
 	}
 	for _, post := range publishedPosts[:limit] {
-		link := baseURL + "/blog/" + post.Slug
+		link := baseURL + links.Path(post)
 		pubTime := post.UpdatedAt
 		if post.PublishedAt != nil {
 			pubTime = *post.PublishedAt

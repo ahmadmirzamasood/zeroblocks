@@ -126,8 +126,8 @@ export function BackupsPage() {
             Backups &amp; R2 Snapshots
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Create atomic SQLite snapshots (<code>VACUUM INTO</code>) + media + themes +
-            plugins archives with optional AES-256-GCM encryption and Cloudflare R2 retention
+            Archive a consistent snapshot of the database (SQLite or PostgreSQL), media, themes,
+            and plugins, with optional AES-256-GCM encryption and Cloudflare R2 retention
             pruning (7 daily / 4 weekly).
           </p>
         </div>
@@ -179,6 +179,12 @@ export function BackupsPage() {
               placeholder="Leave blank for unencrypted .zip"
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
+            <span className="mt-1 block text-xs text-slate-500">
+              With a passphrase, the archive restores on any server. Without one, it leaves out
+              the encryption key: to restore 2FA, webhook, and API secrets on another server you
+              also need this server&apos;s <code>ZEROBLOCKS_MASTER_KEY</code> or{' '}
+              <code>.master_key</code> file.
+            </span>
           </label>
           <button
             type="submit"

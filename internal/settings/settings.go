@@ -11,6 +11,7 @@ import (
 
 	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/permalink"
 )
 
 const encryptedValuePrefix = "enc:v1:"
@@ -71,6 +72,8 @@ type ServiceOptions struct {
 	HTTPClient *http.Client
 	Purger     CachePurger
 	Captcha    CaptchaProvider
+	// DisableTurnstile turns the login challenge off regardless of saved settings, to recover from bad keys.
+	DisableTurnstile bool
 }
 
 // Service manages typed site settings, encrypted secrets, and optional Cloudflare adapters.
@@ -80,6 +83,8 @@ type Service struct {
 	httpClient *http.Client
 	purger     CachePurger
 	captcha    CaptchaProvider
+
+	turnstileDisabled bool
 }
 
 // NewService creates a settings Service backed by store (backward-compatible helper).
@@ -102,6 +107,8 @@ func NewServiceWithOptions(opts ServiceOptions) (*Service, error) {
 		httpClient: httpClient,
 		purger:     opts.Purger,
 		captcha:    opts.Captcha,
+
+		turnstileDisabled: opts.DisableTurnstile,
 	}, nil
 }
 
@@ -134,12 +141,21 @@ func (s *Service) GetPublicSiteInfo(ctx context.Context) (PublicSiteInfo, error)
 	}
 
 	cf := s.GetCloudflareConfig(ctx)
-	if cf.Enabled && cf.TurnstileSiteKey != "" && cf.TurnstileSecret != "" {
+	if s.turnstileActive(cf) {
 		info.TurnstileEnabled = true
 		info.TurnstileSiteKey = cf.TurnstileSiteKey
 	}
 
 	return info, nil
+}
+
+func (s *Service) turnstileActive(cf CloudflareSettings) bool {
+	return !s.turnstileDisabled && cf.Enabled && cf.TurnstileSiteKey != "" && cf.TurnstileSecret != ""
+}
+
+// TurnstileEnabled reports whether signing in requires a Cloudflare Turnstile challenge.
+func (s *Service) TurnstileEnabled(ctx context.Context) bool {
+	return s.turnstileActive(s.GetCloudflareConfig(ctx))
 }
 
 // IsSearchIndexPublic reports whether search engines are allowed to index the site (defaults to true).
@@ -185,6 +201,9 @@ func (s *Service) GetAll(ctx context.Context, actor *auth.Principal) (map[string
 	}
 
 	for _, row := range rows {
+		if retiredKeys[row.Key] || row.Key == permalink.HistoryKey {
+			continue
+		}
 		if _, ok := result[row.Group]; !ok {
 			result[row.Group] = map[string]any{}
 		}
@@ -213,11 +232,18 @@ func (s *Service) UpdateGroup(ctx context.Context, actor *auth.Principal, group 
 		return nil, fmt.Errorf("unknown settings group %q: %w", group, auth.ErrValidation)
 	}
 
+	if err := s.validateValues(ctx, actor, values); err != nil {
+		return nil, err
+	}
+
 	now := time.Now().UTC()
+	if err := s.recordPermalinkHistory(ctx, values, now); err != nil {
+		return nil, err
+	}
 	savedKeys := 0
 	for k, v := range values {
-		if k == "" || len(k) > 100 {
-			return nil, fmt.Errorf("invalid setting key %q: %w", k, auth.ErrValidation)
+		if retiredKeys[k] {
+			continue
 		}
 		// Ignore synthetic redaction flags sent back by the UI.
 		if strings.HasSuffix(k, "_set") && SecretSettingKeys[strings.TrimSuffix(k, "_set")] {
@@ -375,18 +401,18 @@ func defaultSettings() map[string]map[string]any {
 			"language":     "en",
 		},
 		"reading": {
-			"posts_per_page":      10,
-			"homepage_mode":       "latest_posts",
+			"posts_per_page":      DefaultPostsPerPage,
+			"homepage_mode":       HomepageLatestPosts,
+			"homepage_page_id":    "",
 			"search_index_public": true,
 		},
 		"permalinks": {
-			"post_pattern": "/blog/:slug",
-			"page_pattern": "/:slug",
+			permalink.PostKey: permalink.DefaultPost,
+			permalink.PageKey: permalink.DefaultPage,
 		},
 		"security": {
-			"session_ttl_days":     7,
-			"require_2fa_admins":   false,
-			"registration_enabled": false,
+			"session_ttl_days":   7,
+			"require_2fa_admins": false,
 		},
 		"integrations": {
 			"cloudflare_enabled":                  false,

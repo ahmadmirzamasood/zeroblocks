@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -81,6 +82,8 @@ func (s *Server) handleDomainError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusRequestEntityTooLarge, "archive_limit_exceeded", err.Error())
 	case errors.Is(err, settings.ErrBackupChecksumMismatch):
 		writeError(w, http.StatusBadRequest, "checksum_mismatch", err.Error())
+	case errors.Is(err, settings.ErrEncryptionKeyRequired):
+		writeError(w, http.StatusBadRequest, "encryption_key_required", settings.ErrEncryptionKeyRequired.Error())
 	case errors.Is(err, settings.ErrPassphraseRequired):
 		writeError(w, http.StatusBadRequest, "passphrase_required", err.Error())
 	case errors.Is(err, settings.ErrInvalidPassphrase):
@@ -127,7 +130,7 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 		s.handleDomainError(w, err)
 		return
 	}
-	auth.SetSessionCookies(w, r, res.SessionToken, res.CSRFToken, s.auth.SessionTTL(), s.auth.SecureCookies())
+	auth.SetSessionCookies(w, r, res.SessionToken, res.CSRFToken, time.Until(res.ExpiresAt), s.auth.SecureCookies())
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"user":       res.User,
 		"csrf_token": res.CSRFToken,
@@ -151,10 +154,17 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		s.handleDomainError(w, err)
 		return
 	}
-	auth.SetSessionCookies(w, r, res.SessionToken, res.CSRFToken, s.auth.SessionTTL(), s.auth.SecureCookies())
+	setupRequired, err := s.auth.TOTPSetupRequired(r.Context(), res.User)
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
+	auth.SetSessionCookies(w, r, res.SessionToken, res.CSRFToken, time.Until(res.ExpiresAt), s.auth.SecureCookies())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":       res.User,
 		"csrf_token": res.CSRFToken,
+
+		"totp_setup_required": setupRequired,
 	})
 }
 
@@ -172,10 +182,17 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
 		return
 	}
+	setupRequired, err := s.auth.TOTPSetupRequired(r.Context(), p.User)
+	if err != nil {
+		s.handleDomainError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":        p.User,
 		"csrf_token":  p.CSRFToken,
 		"auth_method": p.AuthMethod,
+
+		"totp_setup_required": setupRequired,
 	})
 }
 

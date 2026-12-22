@@ -291,3 +291,39 @@ func TestAdminPluginsWebhooksBackupsAndAuditLogsAPI(t *testing.T) {
 }
 
 var _ = errors.New
+
+func TestTurnstileWidgetAllowedByCSPOnlyWhenEnabled(t *testing.T) {
+	srv, _ := newPhase5TestServer(t, nil, nil)
+	h := srv.Handler()
+	csrf, cookies := completeAdminSetup(t, h)
+	csp := func(path string) string {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Header().Get("Content-Security-Policy")
+	}
+	const host = "https://challenges.cloudflare.com"
+	if strings.Contains(csp("/login"), host) {
+		t.Error("CSP must not allow Cloudflare while Turnstile is off")
+	}
+
+	body := strings.NewReader(`{"cloudflare_enabled":true,"turnstile_site_key":"site","turnstile_secret_key":"secret"}`)
+	req := httptest.NewRequest(http.MethodPut, "/api/admin/settings/integrations", body)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(auth.CSRFHeaderName, csrf)
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("enable turnstile = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	got := csp("/login")
+	if !strings.Contains(got, "script-src 'self' "+host) || !strings.Contains(got, "frame-src 'self' blob: "+host) {
+		t.Errorf("login CSP blocks the Turnstile widget: %s", got)
+	}
+	if strings.Contains(csp("/api/health"), host) {
+		t.Error("only the admin app should allow Cloudflare")
+	}
+}

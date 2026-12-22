@@ -43,9 +43,15 @@ function toBrowserPath(routePath: string): string {
   return norm;
 }
 
+/** Full page load, so the login page gets current site settings and the matching security policy. */
+function loadLoginPage() {
+  window.location.assign(toBrowserPath('/login'));
+}
+
 export function App() {
   const [bootState, setBootState] = useState<BootState>('loading');
   const [user, setUser] = useState<UserView | null>(null);
+  const [totpSetupRequired, setTotpSetupRequired] = useState(false);
   const [siteTitle, setSiteTitle] = useState('ZeroBlocks');
   const [siteURL, setSiteURL] = useState('');
   const [turnstileEnabled, setTurnstileEnabled] = useState(false);
@@ -93,6 +99,7 @@ export function App() {
         try {
           const me = await getMe(controller.signal);
           setUser(me.user);
+          setTotpSetupRequired(Boolean(me.totp_setup_required));
           setBootState('authenticated');
           const p = normalizePath(window.location.pathname);
           if (p === '/setup' || p === '/login') {
@@ -115,6 +122,7 @@ export function App() {
 
   function handleAuthSuccess(auth: AuthResponse) {
     setUser(auth.user);
+    setTotpSetupRequired(Boolean(auth.totp_setup_required));
     setBootState('authenticated');
     navigate('/', true);
   }
@@ -135,9 +143,7 @@ export function App() {
     try {
       await logout();
     } finally {
-      setUser(null);
-      setBootState('unauthenticated');
-      navigate('/login', true);
+      loadLoginPage();
     }
   }
 
@@ -153,10 +159,7 @@ export function App() {
     return (
       <SetupWizardPage
         onComplete={handleSetupComplete}
-        onRestored={() => {
-          setBootState('unauthenticated');
-          navigate('/login', true);
-        }}
+        onRestored={loadLoginPage}
       />
     );
   }
@@ -174,6 +177,20 @@ export function App() {
 
   function renderPage() {
     if (!user) return null;
+
+    if (totpSetupRequired) {
+      return (
+        <ProfilePage
+          key="enroll"
+          user={user}
+          totpSetupRequired
+          onUserUpdated={(updated) => {
+            setUser(updated);
+            if (updated.totp_enabled) setTotpSetupRequired(false);
+          }}
+        />
+      );
+    }
 
     switch (currentPath) {
       case '/':

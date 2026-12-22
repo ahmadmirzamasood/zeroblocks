@@ -2,8 +2,10 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   ApiError,
   getSettings,
+  listContents,
   purgeCloudflareCache,
   updateSettingsGroup,
+  type ContentView,
   type SettingsMap,
 } from '../lib/api';
 
@@ -24,6 +26,7 @@ interface SettingsPageProps {
 export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('general');
   const [data, setData] = useState<SettingsMap>({});
+  const [pages, setPages] = useState<ContentView[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [purging, setPurging] = useState(false);
@@ -38,6 +41,14 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
         setError(err instanceof ApiError ? err.message : 'Failed to load settings.');
       })
       .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    listContents({ type: 'page', status: 'published', limit: 100 })
+      .then((res) => setPages(res.items))
+      .catch((err: unknown) => {
+        setError(err instanceof ApiError ? err.message : 'Failed to load pages.');
+      });
   }, []);
 
   const groupValues = data[activeTab] ?? {};
@@ -195,6 +206,10 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
                     }
                     className="mt-1 w-32 rounded-lg border border-slate-300 px-3 py-2 text-sm"
                   />
+                  <span className="mt-1 block text-xs text-slate-500">
+                    Applies to the blog, category, and tag pages. Post grids placed in a
+                    template have their own count.
+                  </span>
                 </label>
                 <label className="block text-sm">
                   <span className="font-medium text-slate-700">Homepage Display</span>
@@ -203,10 +218,28 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
                     onChange={(e) => setField('homepage_mode', e.target.value)}
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                   >
-                    <option value="latest_posts">Latest Posts</option>
-                    <option value="static_page">Static Home Page</option>
+                    <option value="latest_posts">Theme home template</option>
+                    <option value="static_page">A page</option>
                   </select>
                 </label>
+                {groupValues.homepage_mode === 'static_page' && (
+                  <label className="block text-sm">
+                    <span className="font-medium text-slate-700">Homepage</span>
+                    <select
+                      required
+                      value={String(groupValues.homepage_page_id ?? '')}
+                      onChange={(e) => setField('homepage_page_id', e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                    >
+                      <option value="">Choose a published page</option>
+                      {pages.map((page) => (
+                        <option key={page.id} value={page.id}>
+                          {page.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label className="flex items-center gap-2 text-sm text-slate-700">
                   <input
                     type="checkbox"
@@ -222,6 +255,11 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
 
             {activeTab === 'permalinks' && (
               <>
+                <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+                  Post patterns can use <code>:year</code>, <code>:month</code>,{' '}
+                  <code>:day</code>, and must end in <code>:slug</code>, for example{' '}
+                  <code>/:year/:month/:slug</code>. Old addresses redirect to the new ones.
+                </p>
                 <label className="block text-sm">
                   <span className="font-medium text-slate-700">Post URL Pattern</span>
                   <input
@@ -270,16 +308,10 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
                   />
                   <span>Require TOTP 2FA for administrator accounts</span>
                 </label>
-                <label className="flex items-center gap-2 text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(groupValues.registration_enabled ?? false)}
-                    onChange={(e) =>
-                      setField('registration_enabled', e.target.checked)
-                    }
-                  />
-                  <span>Allow public subscriber registration</span>
-                </label>
+                <p className="text-xs text-slate-500">
+                  Turn on 2FA for your own account first. Other administrators must set it up
+                  before they can continue.
+                </p>
               </>
             )}
 
@@ -459,6 +491,12 @@ export function SettingsPage({ onSiteMetaUpdated }: SettingsPageProps) {
                     />
                   </label>
                 </div>
+
+                <p className="text-xs text-slate-500">
+                  With both Turnstile keys set, signing in requires the challenge. Check it in
+                  a private window before you sign out. If wrong keys lock you out, start the
+                  server with <code>ZEROBLOCKS_DISABLE_TURNSTILE=true</code>.
+                </p>
 
                 <label className="block text-sm">
                   <span className="font-medium text-slate-700">

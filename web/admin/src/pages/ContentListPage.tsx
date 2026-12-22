@@ -506,7 +506,7 @@ export function ContentListPage({ type, user, onNavigate }: ContentListPageProps
                             {item.title}
                           </button>
                           <div className="font-mono text-xs text-slate-400">
-                            {type === 'post' ? `/blog/${item.slug}` : `/${item.slug}`}
+                            {item.path}
                           </div>
                         </td>
                         <td className="px-4 py-3">

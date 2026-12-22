@@ -36,6 +36,9 @@ export function SetupWizardPage({ onComplete, onRestored }: SetupWizardPageProps
   const [snapshots, setSnapshots] = useState<R2SnapshotObject[]>([]);
   const [selectedKey, setSelectedKey] = useState('');
   const [restorePassphrase, setRestorePassphrase] = useState('');
+  const [needsKey, setNeedsKey] = useState(false);
+  const [encryptionKey, setEncryptionKey] = useState('');
+  const [discardSecrets, setDiscardSecrets] = useState(false);
   const [listingR2, setListingR2] = useState(false);
 
   const [error, setError] = useState('');
@@ -117,9 +120,14 @@ export function SetupWizardPage({ onComplete, onRestored }: SetupWizardPageProps
         prefix: r2Prefix.trim() || 'backups/',
         key: selectedKey,
         passphrase: restorePassphrase.trim() || undefined,
+        encryption_key: encryptionKey.trim() || undefined,
+        discard_secrets: discardSecrets || undefined,
       });
       onRestored();
     } catch (err: unknown) {
+      if (err instanceof ApiError && err.code === 'encryption_key_required') {
+        setNeedsKey(true);
+      }
       setError(err instanceof ApiError ? err.message : 'Restore failed.');
     } finally {
       setSubmitting(false);
@@ -396,6 +404,35 @@ export function SetupWizardPage({ onComplete, onRestored }: SetupWizardPageProps
                     className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                   />
                 </label>
+
+                {needsKey && (
+                  <>
+                    <label className="block text-sm">
+                      <span className="font-medium text-slate-700">
+                        Original Server&apos;s Encryption Key
+                      </span>
+                      <input
+                        type="password"
+                        value={encryptionKey}
+                        onChange={(e) => setEncryptionKey(e.target.value)}
+                        placeholder="ZEROBLOCKS_MASTER_KEY or .master_key contents"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                      />
+                    </label>
+                    <label className="flex items-start gap-2 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={discardSecrets}
+                        onChange={(e) => setDiscardSecrets(e.target.checked)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        Restore without the secrets that cannot be read. This turns off 2FA for
+                        affected users, disables affected webhooks, and removes saved API keys.
+                      </span>
+                    </label>
+                  </>
+                )}
 
                 <button
                   type="submit"

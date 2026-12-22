@@ -118,6 +118,10 @@ func New(opts Options) (*Server, error) {
 		corsOrigins:    corsMap,
 	}
 
+	if s.auth != nil && s.settings != nil {
+		s.auth.SetPolicy(s.settings)
+	}
+
 	s.registerMiddleware()
 	s.registerRoutes()
 
@@ -160,15 +164,24 @@ func (s *Server) registerRoutes() {
 
 			r.Group(func(pr chi.Router) {
 				pr.Use(auth.RequireAuthMiddleware)
+				pr.Use(auth.RequireScopeMiddleware)
 				pr.Use(auth.RequireCSRFMiddleware)
 
+				// Reachable before two-factor enrollment, so a required enrollment can be completed.
 				pr.Get("/auth/me", s.handleMe)
+				pr.Post("/profile/totp/setup", s.handleBeginTOTP)
+				pr.Post("/profile/totp/confirm", s.handleConfirmTOTP)
+			})
+
+			r.Group(func(pr chi.Router) {
+				pr.Use(auth.RequireAuthMiddleware)
+				pr.Use(auth.RequireScopeMiddleware)
+				pr.Use(auth.RequireCSRFMiddleware)
+				pr.Use(s.auth.RequireTOTPEnrollmentMiddleware)
 
 				pr.Route("/profile", func(ur chi.Router) {
 					ur.Put("/", s.handleUpdateProfile)
 					ur.Post("/password", s.handleChangePassword)
-					ur.Post("/totp/setup", s.handleBeginTOTP)
-					ur.Post("/totp/confirm", s.handleConfirmTOTP)
 					ur.Post("/totp/disable", s.handleDisableTOTP)
 					ur.Get("/sessions", s.handleListSessions)
 					ur.Delete("/sessions/{id}", s.handleRevokeSession)
@@ -312,7 +325,7 @@ func (s *Server) registerRoutes() {
 
 	if s.themes != nil {
 		s.router.Get("/themes/{slug}/*", s.handleServeThemeAsset)
-		adminH := s.adminHandler()
+		adminH := s.allowTurnstile(s.adminHandler())
 		s.router.Handle("/admin", adminH)
 		s.router.Handle("/admin/*", adminH)
 		s.router.Handle("/setup", adminH)
@@ -320,7 +333,7 @@ func (s *Server) registerRoutes() {
 		s.router.Handle("/assets/*", adminH)
 		s.router.Get("/*", s.handlePublicSSR)
 	} else {
-		s.router.Handle("/*", s.adminHandler())
+		s.router.Handle("/*", s.allowTurnstile(s.adminHandler()))
 	}
 }
 
@@ -376,12 +389,27 @@ func (s *Server) adminHandler() http.Handler {
 	})
 }
 
+const (
+	contentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:"
+	turnstileOrigin       = "https://challenges.cloudflare.com"
+)
+
+// allowTurnstile lets the admin app load the Cloudflare Turnstile widget while the login challenge is on.
+func (s *Server) allowTurnstile(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.settings != nil && !strings.HasPrefix(r.URL.Path, "/assets/") && s.settings.TurnstileEnabled(r.Context()) {
+			w.Header().Set("Content-Security-Policy", contentSecurityPolicy+" "+turnstileOrigin+"; script-src 'self' "+turnstileOrigin)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:")
+		w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 		if r.TLS != nil || s.cfg.SecureCookies {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}

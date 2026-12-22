@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
@@ -17,6 +18,7 @@ import (
 // SecretBox encrypts and decrypts sensitive values at rest using AES-256-GCM.
 type SecretBox struct {
 	aead cipher.AEAD
+	key  []byte
 }
 
 // NewSecretBox constructs a SecretBox from a 32-byte AES-256 key.
@@ -32,7 +34,35 @@ func NewSecretBox(key []byte) (*SecretBox, error) {
 	if err != nil {
 		return nil, fmt.Errorf("initializing AES-GCM: %w", err)
 	}
-	return &SecretBox{aead: aead}, nil
+	return &SecretBox{aead: aead, key: bytes.Clone(key)}, nil
+}
+
+// Key returns a copy of the encryption key, for inclusion in encrypted backups.
+func (b *SecretBox) Key() []byte {
+	return bytes.Clone(b.key)
+}
+
+// ParseMasterKey returns the boxes an operator-supplied key may stand for: a ZEROBLOCKS_MASTER_KEY
+// value, or the contents of a .master_key file.
+func ParseMasterKey(value string) ([]*SecretBox, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	sum := sha256.Sum256([]byte(value))
+	keys := [][]byte{sum[:]}
+	if decoded, err := hex.DecodeString(value); err == nil && len(decoded) == 32 {
+		keys = append(keys, decoded)
+	}
+	boxes := make([]*SecretBox, 0, len(keys))
+	for _, key := range keys {
+		box, err := NewSecretBox(key)
+		if err != nil {
+			return nil, err
+		}
+		boxes = append(boxes, box)
+	}
+	return boxes, nil
 }
 
 // LoadOrCreateMasterKey resolves a 32-byte master key from envKey, or loads/persists one in dataDir.
