@@ -142,7 +142,7 @@ func (s *SQLStore) ClearAllContentHTMLCache(ctx context.Context) error {
 }
 
 // ListPublishedContentsByTermSlug returns published posts associated with a taxonomy term slug.
-func (s *SQLStore) ListPublishedContentsByTermSlug(ctx context.Context, taxonomy, termSlug string, limit int) ([]Content, Term, error) {
+func (s *SQLStore) ListPublishedContentsByTermSlug(ctx context.Context, taxonomy, termSlug string, limit, offset int) ([]Content, Term, error) {
 	if limit <= 0 {
 		limit = 50
 	}
@@ -164,8 +164,8 @@ func (s *SQLStore) ListPublishedContentsByTermSlug(ctx context.Context, taxonomy
 		FROM contents c
 		INNER JOIN content_terms ct ON ct.content_id = c.id
 		WHERE ct.term_id = ? AND c.status = 'published'
-		ORDER BY c.published_at DESC, c.created_at DESC
-		LIMIT ?`, term.ID, limit)
+		ORDER BY c.published_at DESC, c.created_at DESC, c.id DESC
+		LIMIT ? OFFSET ?`, term.ID, limit, offset)
 	if err != nil {
 		return nil, Term{}, fmt.Errorf("listing published contents by term: %w", err)
 	}

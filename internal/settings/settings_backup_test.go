@@ -350,7 +350,7 @@ func TestBackupToR2AndSetupRestoreFlow(t *testing.T) {
 	manifest, err := dstBM.RestoreFromR2ForSetup(ctx, settings.R2RestoreInput{
 		R2RestoreCredentials: creds,
 		Key:                  snaps[0].Key,
-		Passphrase:           "my-backup-passphrase",
+		RestoreOptions:       settings.RestoreOptions{Passphrase: "my-backup-passphrase"},
 	})
 	if err != nil {
 		t.Fatalf("restore from R2 failed: %v", err)
@@ -392,7 +392,7 @@ func TestBackupRestoreSecurityGuardsZipSlipAndChecksum(t *testing.T) {
 	_, _ = w.Write([]byte("pwned"))
 	_ = zw.Close()
 
-	if _, err := bm.RestoreFromArchiveBytes(ctx, slipBuf.Bytes(), ""); !errors.Is(err, settings.ErrBackupZipSlip) {
+	if _, err := bm.RestoreFromArchiveBytes(ctx, slipBuf.Bytes(), settings.RestoreOptions{}); !errors.Is(err, settings.ErrBackupZipSlip) {
 		t.Fatalf("expected ErrBackupZipSlip, got: %v", err)
 	}
 	if _, statErr := os.Stat(filepath.Join(filepath.Dir(dir), "escaped.txt")); !os.IsNotExist(statErr) {
@@ -408,7 +408,7 @@ func TestBackupRestoreSecurityGuardsZipSlipAndChecksum(t *testing.T) {
 	_, _ = mw.Write([]byte(`{"version":1,"db_dialect":"sqlite","files":[{"path":"media/a.txt","size":8,"sha256":"0000000000000000000000000000000000000000000000000000000000000000"}]}`))
 	_ = zw2.Close()
 
-	if _, err := bm.RestoreFromArchiveBytes(ctx, badSumBuf.Bytes(), ""); !errors.Is(err, settings.ErrBackupChecksumMismatch) {
+	if _, err := bm.RestoreFromArchiveBytes(ctx, badSumBuf.Bytes(), settings.RestoreOptions{}); !errors.Is(err, settings.ErrBackupChecksumMismatch) {
 		t.Fatalf("expected ErrBackupChecksumMismatch, got: %v", err)
 	}
 	if _, statErr := os.Stat(filepath.Join(dir, "media", "a.txt")); !os.IsNotExist(statErr) {

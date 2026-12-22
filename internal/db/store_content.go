@@ -1072,3 +1072,49 @@ func scanMedia(r rowScanner) (Media, error) {
 	}
 	return m, nil
 }
+
+// ListPublishedPosts returns one page of published posts, newest first.
+func (s *SQLStore) ListPublishedPosts(ctx context.Context, limit, offset int) ([]Content, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, type, slug, title, excerpt, status, author_id, editor_mode,
+		       layout_json, html_cache, seo_json, featured_media_id, published_at,
+		       created_at, updated_at
+		FROM contents
+		WHERE status = 'published' AND type = 'post'
+		ORDER BY published_at DESC, updated_at DESC, id DESC
+		LIMIT ? OFFSET ?`, limit, offset)
+	if err != nil {
+		return nil, fmt.Errorf("listing published posts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []Content
+	for rows.Next() {
+		c, err := scanContent(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scanning published post: %w", err)
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterating published posts: %w", err)
+	}
+	return out, nil
+}
+
+// FindSharedSlug returns a slug used by both a post and a page, or "" when there is none.
+func (s *SQLStore) FindSharedSlug(ctx context.Context) (string, error) {
+	var slug string
+	err := s.db.QueryRowContext(ctx, `
+		SELECT p.slug FROM contents p
+		INNER JOIN contents g ON g.slug = p.slug AND g.type = 'page'
+		WHERE p.type = 'post'
+		ORDER BY p.slug LIMIT 1`).Scan(&slug)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("finding slugs shared by posts and pages: %w", err)
+	}
+	return slug, nil
+}

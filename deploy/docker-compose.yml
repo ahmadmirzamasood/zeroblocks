@@ -13,6 +13,8 @@ services:
       ZEROBLOCKS_DATA_DIR: "/data"
       # Set a 32-byte hex or base64 secret in production so encrypted settings survive container rebuilds.
       ZEROBLOCKS_MASTER_KEY: "${ZEROBLOCKS_MASTER_KEY:-}"
+      # Recovery only: set to true to skip the Turnstile login challenge if wrong keys lock you out.
+      ZEROBLOCKS_DISABLE_TURNSTILE: "${ZEROBLOCKS_DISABLE_TURNSTILE:-false}"
       # Optional: switch from embedded SQLite WAL to PostgreSQL.
       DATABASE_URL: "${DATABASE_URL:-}"
       # Enable Secure cookies when served behind HTTPS (Caddy, Cloudflare Tunnel, or load balancer).

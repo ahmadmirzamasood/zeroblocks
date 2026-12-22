@@ -12,6 +12,7 @@ import (
 
 	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/permalink"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 )
 
@@ -61,6 +62,9 @@ type RenderArchive struct {
 	Description string
 	Taxonomy    string
 	Slug        string
+	// NewerURL and OlderURL link to the neighbouring archive pages; empty when there is none.
+	NewerURL string
+	OlderURL string
 }
 
 // BlockRenderData is the template data passed to every block's render.html.
@@ -397,7 +401,11 @@ func (r *Renderer) populateDynamicBindings(ctx context.Context, blockType string
 		}
 	case "archive":
 		if len(data.Posts) == 0 {
-			if items, err := r.store.ListPublishedContents(ctx, content.TypePost, 50); err == nil {
+			limit := settings.DefaultPostsPerPage
+			if r.settings != nil {
+				limit = r.settings.PostsPerPage(ctx)
+			}
+			if items, err := r.store.ListPublishedPosts(ctx, limit, 0); err == nil {
 				data.Posts = r.hydrateRenderPosts(ctx, items)
 			}
 		}
@@ -405,26 +413,23 @@ func (r *Renderer) populateDynamicBindings(ctx context.Context, blockType string
 }
 
 func (r *Renderer) hydrateRenderPosts(ctx context.Context, items []db.Content) []RenderPost {
+	links := permalink.Load(ctx, r.store)
 	out := make([]RenderPost, 0, len(items))
 	for _, item := range items {
-		rp := r.toRenderPost(ctx, item)
+		rp := r.toRenderPost(ctx, links, item)
 		out = append(out, rp)
 	}
 	return out
 }
 
-func (r *Renderer) toRenderPost(ctx context.Context, item db.Content) RenderPost {
-	urlPath := "/" + item.Slug
-	if item.Type == content.TypePost {
-		urlPath = "/blog/" + item.Slug
-	}
+func (r *Renderer) toRenderPost(ctx context.Context, links permalink.Set, item db.Content) RenderPost {
 	rp := RenderPost{
 		ID:      item.ID,
 		Type:    item.Type,
 		Slug:    item.Slug,
 		Title:   item.Title,
 		Excerpt: item.Excerpt,
-		URL:     urlPath,
+		URL:     links.Path(item),
 	}
 	pubTime := item.UpdatedAt
 	if item.PublishedAt != nil {

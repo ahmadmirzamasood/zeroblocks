@@ -71,6 +71,9 @@ export function ContentEditorPage({
 
   const [title, setTitle] = useState('');
   const [slug, setSlug] = useState('');
+  const [savedPath, setSavedPath] = useState('');
+  // Permalink patterns end in the slug; a new item's address is known once it is saved.
+  const pathPrefix = savedPath ? savedPath.slice(0, savedPath.lastIndexOf('/') + 1) : '…/';
   const [excerpt, setExcerpt] = useState('');
   const [status, setStatus] = useState<ContentStatus>('draft');
   const [editorMode, setEditorMode] = useState<'document' | 'visual'>('document');
@@ -120,6 +123,7 @@ export function ContentEditorPage({
         ]);
         setTitle(item.title);
         setSlug(item.slug);
+        setSavedPath(item.path);
         setExcerpt(item.excerpt);
         setStatus(item.status);
         setEditorMode(item.editor_mode === 'visual' ? 'visual' : 'document');
@@ -225,6 +229,7 @@ export function ContentEditorPage({
           published_at: pubISO,
         });
         setSlug(updated.slug);
+        setSavedPath(updated.path);
         setStatus(updated.status);
         setPublishedAt(toLocalDateTimeInput(updated.published_at));
         setNotice('Saved.');
@@ -419,7 +424,7 @@ export function ContentEditorPage({
             />
             <div className="flex items-center gap-2 text-xs text-slate-500">
               <span className="font-mono text-slate-400">
-                {type === 'post' ? '/blog/' : '/'}
+                {pathPrefix}
               </span>
               <input
                 type="text"
@@ -646,7 +651,7 @@ export function ContentEditorPage({
                       {seo.title || title || 'Untitled'}
                     </p>
                     <p className="truncate font-mono text-[11px] text-emerald-700">
-                      {type === 'post' ? `/blog/${slug || 'slug'}` : `/${slug || 'slug'}`}
+                      {pathPrefix}{slug || 'slug'}
                     </p>
                     <p className="mt-0.5 line-clamp-2 text-xs text-slate-600">
                       {seo.description || excerpt || 'Add a meta description to improve search snippets.'}

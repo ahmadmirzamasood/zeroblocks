@@ -11,6 +11,7 @@ import (
 
 	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/permalink"
 )
 
 const (
@@ -55,6 +56,7 @@ type View struct {
 	ID              string          `json:"id"`
 	Type            string          `json:"type"`
 	Slug            string          `json:"slug"`
+	Path            string          `json:"path"`
 	Title           string          `json:"title"`
 	Excerpt         string          `json:"excerpt"`
 	Status          string          `json:"status"`
@@ -242,6 +244,8 @@ func (s *Service) Create(ctx context.Context, actor *auth.Principal, in CreateIn
 			return View{}, err
 		}
 		slug = resolved
+	} else if err := s.requireReachableSlug(ctx, contentType, slug); err != nil {
+		return View{}, err
 	}
 
 	row := db.Content{
@@ -292,7 +296,7 @@ func (s *Service) Create(ctx context.Context, actor *auth.Principal, in CreateIn
 
 	s.notifyChange()
 	termIDs, _ := s.store.ListContentTermIDs(ctx, row.ID)
-	return toView(row, termIDs), nil
+	return s.view(ctx, row, termIDs), nil
 }
 
 // GetByID retrieves a single content item by ID (Contributors/Authors see their own or published; Editors+ see all).
@@ -314,7 +318,7 @@ func (s *Service) GetByID(ctx context.Context, actor *auth.Principal, id string)
 	if err != nil {
 		return View{}, err
 	}
-	return toView(row, termIDs), nil
+	return s.view(ctx, row, termIDs), nil
 }
 
 // List returns filtered content items and total count.
@@ -338,9 +342,12 @@ func (s *Service) List(ctx context.Context, actor *auth.Principal, filter db.Con
 	if err != nil {
 		return nil, 0, err
 	}
+	links := permalink.Load(ctx, s.store)
 	out := make([]View, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, toView(r, termMap[r.ID]))
+		v := toView(r, termMap[r.ID])
+		v.Path = links.Path(r)
+		out = append(out, v)
 	}
 	return out, total, nil
 }
@@ -373,6 +380,11 @@ func (s *Service) Update(ctx context.Context, actor *auth.Principal, id string, 
 		sl := Slugify(*in.Slug)
 		if sl == "" {
 			return View{}, fmt.Errorf("slug must contain alphanumeric characters: %w", auth.ErrValidation)
+		}
+		if sl != existing.Slug {
+			if err := s.requireReachableSlug(ctx, existing.Type, sl); err != nil {
+				return View{}, err
+			}
 		}
 		updated.Slug = sl
 	}
@@ -476,7 +488,7 @@ func (s *Service) Update(ctx context.Context, actor *auth.Principal, id string, 
 
 	s.notifyChange()
 	termIDs, _ := s.store.ListContentTermIDs(ctx, updated.ID)
-	return toView(updated, termIDs), nil
+	return s.view(ctx, updated, termIDs), nil
 }
 
 // Delete permanently removes a content item (owner Author+ or Editor+).
@@ -722,7 +734,7 @@ func (s *Service) RestoreRevision(ctx context.Context, actor *auth.Principal, co
 
 	s.notifyChange()
 	termIDs, _ := s.store.ListContentTermIDs(ctx, existing.ID)
-	return toView(existing, termIDs), nil
+	return s.view(ctx, existing, termIDs), nil
 }
 
 // ListPublished returns published content items for feeds, sitemaps, and public rendering.
@@ -730,9 +742,30 @@ func (s *Service) ListPublished(ctx context.Context, contentType string, limit i
 	return s.store.ListPublishedContents(ctx, contentType, limit)
 }
 
+// requireReachableSlug rejects slugs whose public address would belong to something else.
+func (s *Service) requireReachableSlug(ctx context.Context, contentType, slug string) error {
+	blocked, err := permalink.Load(ctx, s.store).SlugBlocked(ctx, s.store, contentType, slug)
+	if err != nil {
+		return err
+	}
+	if blocked {
+		return fmt.Errorf("the address /%s is already in use, choose another slug: %w", slug, auth.ErrValidation)
+	}
+	return nil
+}
+
 func (s *Service) resolveUniqueSlug(ctx context.Context, contentType, base, excludeID string) (string, error) {
+	links := permalink.Load(ctx, s.store)
 	candidate := base
 	for i := 2; i <= 100; i++ {
+		blocked, err := links.SlugBlocked(ctx, s.store, contentType, candidate)
+		if err != nil {
+			return "", err
+		}
+		if blocked {
+			candidate = fmt.Sprintf("%s-%d", base, i)
+			continue
+		}
 		existing, err := s.store.GetContentBySlug(ctx, contentType, candidate)
 		if errors.Is(err, db.ErrNotFound) {
 			return candidate, nil
@@ -805,6 +838,17 @@ func normalizeCanonicalLayout(raw json.RawMessage) (string, error) {
 		return "", fmt.Errorf("layout must be valid JSON: %w", auth.ErrValidation)
 	}
 	return trimmed, nil
+}
+
+// Permalinks returns the configured public URL patterns.
+func (s *Service) Permalinks(ctx context.Context) permalink.Set {
+	return permalink.Load(ctx, s.store)
+}
+
+func (s *Service) view(ctx context.Context, c db.Content, termIDs []string) View {
+	v := toView(c, termIDs)
+	v.Path = permalink.Load(ctx, s.store).Path(c)
+	return v
 }
 
 func toView(c db.Content, termIDs []string) View {

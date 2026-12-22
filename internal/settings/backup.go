@@ -8,6 +8,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -32,6 +33,9 @@ import (
 
 const (
 	backupEncMagic         = "ZBENC1"
+	sqliteSnapshotPath     = "db/zeroblocks.db"
+	postgresDumpPath       = "db/postgres.json"
+	encryptionKeyPath      = "config/master.key"
 	backupSaltLen          = 16
 	defaultDailyRetention  = 7
 	defaultWeeklyRetention = 4
@@ -58,11 +62,13 @@ var (
 
 // BackupManifest is stored inside every backup archive as manifest.json.
 type BackupManifest struct {
-	Version    int               `json:"version"`
-	AppVersion string            `json:"app_version"`
-	CreatedAt  time.Time         `json:"created_at"`
-	DBDialect  string            `json:"db_dialect"`
-	Files      []BackupFileEntry `json:"files"`
+	Version    int       `json:"version"`
+	AppVersion string    `json:"app_version"`
+	CreatedAt  time.Time `json:"created_at"`
+	DBDialect  string    `json:"db_dialect"`
+	// IncludesEncryptionKey is set on passphrase-encrypted archives, whose secrets restore on any server.
+	IncludesEncryptionKey bool              `json:"includes_encryption_key,omitempty"`
+	Files                 []BackupFileEntry `json:"files"`
 }
 
 // BackupFileEntry records the path, byte size, and SHA-256 checksum of an archived file.
@@ -105,8 +111,18 @@ type R2RestoreCredentials struct {
 // R2RestoreInput specifies the snapshot key and optional passphrase to restore during /setup.
 type R2RestoreInput struct {
 	R2RestoreCredentials
-	Key        string `json:"key"`
+	RestoreOptions
+	Key string `json:"key"`
+}
+
+// RestoreOptions carries what is needed to read a backup archive.
+type RestoreOptions struct {
+	// Passphrase decrypts the archive itself.
 	Passphrase string `json:"passphrase,omitempty"`
+	// EncryptionKey is the original server's key, needed for secrets in archives made without a passphrase.
+	EncryptionKey string `json:"encryption_key,omitempty"`
+	// DiscardSecrets drops secrets that cannot be decrypted, including two-factor enrollments.
+	DiscardSecrets bool `json:"discard_secrets,omitempty"`
 }
 
 // BackupManagerOptions configures the BackupManager.
@@ -159,7 +175,7 @@ func NewBackupManager(opts BackupManagerOptions) (*BackupManager, error) {
 	}, nil
 }
 
-// CreateBackup builds a consistent .zip backup archive (SQLite VACUUM INTO snapshot + /media + themes + plugins + settings),
+// CreateBackup builds a consistent .zip backup archive (database snapshot + /media + themes + plugins + settings),
 // optionally encrypts it with AES-256-GCM, stores it locally or uploads to private Cloudflare R2 with retention pruning.
 func (m *BackupManager) CreateBackup(ctx context.Context, actor *auth.Principal, in CreateBackupInput, ip string) (BackupView, error) {
 	if actor != nil {
@@ -169,17 +185,18 @@ func (m *BackupManager) CreateBackup(ctx context.Context, actor *auth.Principal,
 	}
 
 	now := m.nowFunc().UTC()
-	zipBytes, err := m.buildBackupZip(ctx, now)
-	if err != nil {
-		return BackupView{}, err
-	}
-
 	passphrase := strings.TrimSpace(in.Passphrase)
 	if passphrase == "" && m.settings != nil {
 		cf := m.settings.GetCloudflareConfig(ctx)
 		if cf.BackupEncrypt && cf.BackupPassphrase != "" {
 			passphrase = cf.BackupPassphrase
 		}
+	}
+
+	// The encryption key only goes into archives that are themselves encrypted.
+	zipBytes, err := m.buildBackupZip(ctx, now, passphrase != "")
+	if err != nil {
+		return BackupView{}, err
 	}
 
 	finalBytes := zipBytes
@@ -505,19 +522,19 @@ func (m *BackupManager) RestoreFromR2ForSetup(ctx context.Context, in R2RestoreI
 		return BackupManifest{}, ErrBackupDecompressionBomb
 	}
 
-	return m.RestoreFromArchiveBytes(ctx, rawBytes, in.Passphrase)
+	return m.RestoreFromArchiveBytes(ctx, rawBytes, in.RestoreOptions)
 }
 
 // RestoreFromArchiveBytes decrypts (if encrypted), validates SHA-256 checksums and zip-slip bounds,
 // and atomically restores DB + /media + /themes + /plugins into m.dataDir.
-func (m *BackupManager) RestoreFromArchiveBytes(ctx context.Context, rawBytes []byte, passphrase string) (BackupManifest, error) {
+func (m *BackupManager) RestoreFromArchiveBytes(ctx context.Context, rawBytes []byte, opts RestoreOptions) (BackupManifest, error) {
 	if err := m.requireSetupUnlocked(ctx); err != nil {
 		return BackupManifest{}, err
 	}
 
 	zipBytes := rawBytes
 	if IsEncryptedArchive(rawBytes) {
-		decrypted, err := DecryptArchive(rawBytes, passphrase)
+		decrypted, err := DecryptArchive(rawBytes, opts.Passphrase)
 		if err != nil {
 			return BackupManifest{}, err
 		}
@@ -622,26 +639,15 @@ func (m *BackupManager) RestoreFromArchiveBytes(ctx context.Context, rawBytes []
 		}
 	}
 
-	// Atomically restore directories (media, themes, plugins) from staging.
-	for _, sub := range []string{"media", "themes", "plugins"} {
-		stagedSub := filepath.Join(absStage, sub)
-		if info, statErr := os.Stat(stagedSub); statErr == nil && info.IsDir() {
-			destSub := filepath.Join(m.dataDir, sub)
-			if err := replaceDirectory(stagedSub, destSub); err != nil {
-				return BackupManifest{}, fmt.Errorf("restoring %s directory: %w", sub, err)
-			}
-		}
+	rewriteSecrets, err := m.secretRewriter(absStage, opts)
+	if err != nil {
+		return BackupManifest{}, err
 	}
-
-	// Atomically restore SQLite database snapshot.
-	if m.database != nil && m.database.Dialect() == db.DialectSQLite {
-		stagedDB := filepath.Join(absStage, "db", "zeroblocks.db")
-		if _, statErr := os.Stat(stagedDB); statErr != nil {
-			return BackupManifest{}, fmt.Errorf("backup archive missing db/zeroblocks.db: %w", auth.ErrValidation)
-		}
-		if err := m.database.RestoreSQLite(ctx, stagedDB); err != nil {
-			return BackupManifest{}, fmt.Errorf("restoring sqlite database: %w", err)
-		}
+	if err := m.installRestore(ctx, absStage, manifest, rewriteSecrets); err != nil {
+		return BackupManifest{}, err
+	}
+	if opts.DiscardSecrets {
+		m.logger.Warn("backup restored; secrets that could not be decrypted, including two-factor enrollments, were discarded")
 	}
 
 	if m.onRestored != nil {
@@ -649,6 +655,111 @@ func (m *BackupManager) RestoreFromArchiveBytes(ctx context.Context, rawBytes []
 	}
 
 	return manifest, nil
+}
+
+// secretRewriter prepares re-encryption of restored secrets with this server's key. It returns nil
+// when the server has no encryption configured.
+func (m *BackupManager) secretRewriter(stageDir string, opts RestoreOptions) (func(context.Context, *sql.Tx) error, error) {
+	if m.settings == nil || m.settings.secretBox == nil {
+		return nil, nil
+	}
+	boxes, err := auth.ParseMasterKey(opts.EncryptionKey)
+	if err != nil {
+		return nil, fmt.Errorf("reading encryption key: %w", err)
+	}
+	// #nosec G304 -- a constant path inside the temporary staging directory.
+	archived, err := os.ReadFile(filepath.Join(stageDir, filepath.FromSlash(encryptionKeyPath)))
+	if err == nil {
+		fromArchive, err := auth.ParseMasterKey(string(archived))
+		if err != nil {
+			return nil, fmt.Errorf("reading archived encryption key: %w", err)
+		}
+		boxes = append(boxes, fromArchive...)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("reading archived encryption key: %w", err)
+	}
+	rewriter := secretRewriter{
+		from:    append(boxes, m.settings.secretBox),
+		to:      m.settings.secretBox,
+		rebind:  func(q string) string { return q },
+		discard: opts.DiscardSecrets,
+	}
+	if m.database != nil {
+		rewriter.rebind = m.database.Rebind
+	}
+	return rewriter.run, nil
+}
+
+// installRestore puts verified files from stageDir in place. Everything that can be refused is
+// checked before live files or the database are touched.
+func (m *BackupManager) installRestore(ctx context.Context, stageDir string, manifest BackupManifest, rewriteSecrets func(context.Context, *sql.Tx) error) error {
+	prepare := func(tx *sql.Tx) error {
+		if rewriteSecrets == nil {
+			return nil
+		}
+		return rewriteSecrets(ctx, tx)
+	}
+	if m.database == nil {
+		return m.restoreDirectories(stageDir)
+	}
+	dialect := m.database.Dialect()
+	if manifest.DBDialect != string(dialect) {
+		return fmt.Errorf("this backup was made from a %s database and cannot be restored into %s: %w", manifest.DBDialect, dialect, auth.ErrValidation)
+	}
+
+	databaseFile := sqliteSnapshotPath
+	if dialect == db.DialectPostgres {
+		databaseFile = postgresDumpPath
+	}
+	staged := filepath.Join(stageDir, filepath.FromSlash(databaseFile))
+	if _, err := os.Stat(staged); err != nil {
+		return fmt.Errorf("backup archive is missing its database (%s): %w", databaseFile, auth.ErrValidation)
+	}
+
+	if dialect == db.DialectPostgres {
+		// #nosec G304 -- a constant path inside the temporary staging directory.
+		dump, err := os.Open(staged)
+		if err != nil {
+			return fmt.Errorf("opening database dump: %w", err)
+		}
+		defer func() { _ = dump.Close() }()
+		err = m.database.RestorePostgres(ctx, dump, func(tx *sql.Tx) error {
+			if err := prepare(tx); err != nil {
+				return err
+			}
+			return m.restoreDirectories(stageDir)
+		})
+		if errors.Is(err, db.ErrInvalidDump) {
+			return fmt.Errorf("%w: %w", err, auth.ErrValidation)
+		}
+		if err != nil {
+			return fmt.Errorf("restoring postgres database: %w", err)
+		}
+		return nil
+	}
+
+	if err := db.EditSQLiteFile(ctx, staged, prepare); err != nil {
+		return fmt.Errorf("preparing sqlite database: %w", err)
+	}
+	if err := m.restoreDirectories(stageDir); err != nil {
+		return err
+	}
+	if err := m.database.RestoreSQLite(ctx, staged); err != nil {
+		return fmt.Errorf("restoring sqlite database: %w", err)
+	}
+	return nil
+}
+
+func (m *BackupManager) restoreDirectories(stageDir string) error {
+	for _, sub := range []string{"media", "themes", "plugins"} {
+		staged := filepath.Join(stageDir, sub)
+		if info, err := os.Stat(staged); err == nil && info.IsDir() {
+			if err := replaceDirectory(staged, filepath.Join(m.dataDir, sub)); err != nil {
+				return fmt.Errorf("restoring %s directory: %w", sub, err)
+			}
+		}
+	}
+	return nil
 }
 
 // StartScheduler starts a background goroutine that runs scheduled R2 backups when configured.
@@ -796,7 +907,7 @@ func (m *BackupManager) configuredR2Client(ctx context.Context) (*media.R2Storag
 	return r2, prefix, nil
 }
 
-func (m *BackupManager) buildBackupZip(ctx context.Context, now time.Time) ([]byte, error) {
+func (m *BackupManager) buildBackupZip(ctx context.Context, now time.Time, includeKey bool) ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 
@@ -839,11 +950,29 @@ func (m *BackupManager) buildBackupZip(ctx context.Context, now time.Time) ([]by
 				_ = zw.Close()
 				return nil, fmt.Errorf("reading sqlite snapshot: %w", err)
 			}
-			if err := addFile("db/zeroblocks.db", dbBytes); err != nil {
+			if err := addFile(sqliteSnapshotPath, dbBytes); err != nil {
 				_ = zw.Close()
 				return nil, err
 			}
 		}
+	}
+
+	if m.database != nil && m.database.Dialect() == db.DialectPostgres {
+		var dump bytes.Buffer
+		if err := m.database.DumpPostgres(ctx, &dump); err != nil {
+			return nil, fmt.Errorf("backing up database: %w", err)
+		}
+		if err := addFile(postgresDumpPath, dump.Bytes()); err != nil {
+			return nil, err
+		}
+	}
+
+	keyIncluded := false
+	if includeKey && m.settings != nil && m.settings.secretBox != nil {
+		if err := addFile(encryptionKeyPath, []byte(hex.EncodeToString(m.settings.secretBox.Key()))); err != nil {
+			return nil, err
+		}
+		keyIncluded = true
 	}
 
 	// Pack media, themes, and plugins directories if present.
@@ -891,7 +1020,9 @@ func (m *BackupManager) buildBackupZip(ctx context.Context, now time.Time) ([]by
 		AppVersion: config.Version,
 		CreatedAt:  now,
 		DBDialect:  dialect,
-		Files:      entries,
+
+		IncludesEncryptionKey: keyIncluded,
+		Files:                 entries,
 	}
 	manifestBytes, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {

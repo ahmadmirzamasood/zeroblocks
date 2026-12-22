@@ -39,6 +39,8 @@ export interface AuthResponse {
   user: UserView;
   csrf_token: string;
   auth_method?: string;
+  /** Site policy requires this administrator to enable 2FA before doing anything else. */
+  totp_setup_required?: boolean;
 }
 
 export interface SessionView {
@@ -60,6 +62,8 @@ export interface APITokenView {
   expires_at?: string;
   created_at: string;
 }
+
+export type APITokenScope = 'read' | 'write';
 
 export interface CreateAPITokenResponse {
   token: APITokenView;
@@ -278,7 +282,7 @@ export async function listAPITokens(): Promise<APITokenView[]> {
 
 export function createAPIToken(
   name: string,
-  scopes: string[],
+  scopes: APITokenScope[],
 ): Promise<CreateAPITokenResponse> {
   return request<CreateAPITokenResponse>('/api/profile/tokens', {
     method: 'POST',
@@ -371,6 +375,8 @@ export interface ContentView {
   id: string;
   type: ContentType;
   slug: string;
+  /** Public URL path under the current permalink settings. */
+  path: string;
   title: string;
   excerpt: string;
   status: ContentStatus;
@@ -1228,7 +1234,13 @@ export async function listSetupR2Snapshots(
 }
 
 export async function restoreSetupR2Snapshot(
-  payload: R2RestoreCredentials & { key: string; passphrase?: string },
+  payload: R2RestoreCredentials & {
+    key: string;
+    passphrase?: string;
+    /** Encryption key of the server the backup came from. */
+    encryption_key?: string;
+    discard_secrets?: boolean;
+  },
 ): Promise<{ status: string }> {
   return request<{ status: string }>('/api/setup/r2/restore', {
     method: 'POST',

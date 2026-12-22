@@ -12,6 +12,7 @@ import (
 
 	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/permalink"
 )
 
 const feedCacheTTL = 5 * time.Minute
@@ -155,6 +156,10 @@ func (s *Server) handleSitemapXML(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
+	var links permalink.Set
+	if s.content != nil {
+		links = s.content.Permalinks(r.Context())
+	}
 	for _, item := range items {
 		var seo content.SEOConfig
 		if item.SEOJSON != "" {
@@ -163,7 +168,7 @@ func (s *Server) handleSitemapXML(w http.ResponseWriter, r *http.Request) {
 		if seo.NoIndex {
 			continue
 		}
-		loc := contentPublicURL(baseURL, item)
+		loc := baseURL + links.Path(item)
 		urlSet.URLs = append(urlSet.URLs, sitemapURL{
 			Loc:     loc,
 			LastMod: item.UpdatedAt.UTC().Format(time.RFC3339),
@@ -258,8 +263,12 @@ func (s *Server) handleRSSXML(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
+	var links permalink.Set
+	if s.content != nil {
+		links = s.content.Permalinks(r.Context())
+	}
 	for _, post := range posts {
-		link := contentPublicURL(baseURL, post)
+		link := baseURL + links.Path(post)
 		pubTime := post.UpdatedAt
 		if post.PublishedAt != nil {
 			pubTime = *post.PublishedAt
@@ -291,11 +300,4 @@ func (s *Server) handleRSSXML(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Cache", "MISS")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
-}
-
-func contentPublicURL(baseURL string, c db.Content) string {
-	if c.Type == content.TypePost {
-		return baseURL + "/blog/" + c.Slug
-	}
-	return baseURL + "/" + c.Slug
 }

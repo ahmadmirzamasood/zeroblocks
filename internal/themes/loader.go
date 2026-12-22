@@ -676,6 +676,12 @@ func buildCoreBlocks() (map[string]*LoadedBlock, error) {
   {{else}}
   <p class="zb-empty-state">No posts found in this archive.</p>
   {{end}}
+  {{if or .Archive.NewerURL .Archive.OlderURL}}
+  <nav class="zb-pagination" aria-label="Archive pages">
+    {{if .Archive.NewerURL}}<a class="zb-btn" rel="prev" href="{{safeURL .Archive.NewerURL}}">Newer posts</a>{{end}}
+    {{if .Archive.OlderURL}}<a class="zb-btn" rel="next" href="{{safeURL .Archive.OlderURL}}">Older posts</a>{{end}}
+  </nav>
+  {{end}}
 </section>`,
 		},
 	}

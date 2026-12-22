@@ -7,16 +7,20 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ahmadmirzamasood/zeroblocks/internal/auth"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/content"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/db"
+	"github.com/ahmadmirzamasood/zeroblocks/internal/permalink"
 	"github.com/ahmadmirzamasood/zeroblocks/internal/settings"
 )
 
@@ -78,6 +82,8 @@ type RenderResult struct {
 	HTML     []byte
 	Status   int
 	CacheHit bool
+	// RedirectTo is set instead of HTML when the content now lives at another path.
+	RedirectTo string
 }
 
 // Service manages theme discovery, templates, design tokens, zip import/export, SSR rendering, and HTML caching.
@@ -577,94 +583,48 @@ func (s *Service) RenderPublicPath(ctx context.Context, urlPath string) (RenderR
 	status := 200
 	var cacheContentID string
 
+	base, pageNum, isArchive := splitArchivePath(cleanPath)
 	switch {
 	case cleanPath == "/":
+		if page, ok := s.staticHomepage(ctx); ok {
+			if err := s.fillContent(ctx, &in, page); err != nil {
+				return RenderResult{}, err
+			}
+			break
+		}
 		homeSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotHome)
 		in.Title = site.SiteTitle
 		in.Description = site.SiteTagline
 		in.MainJSON = homeSlot.Layout
 
-	case cleanPath == "/blog":
-		archiveSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotArchive)
-		posts, _ := s.store.ListPublishedContents(ctx, content.TypePost, 50)
-		in.Title = "Blog — " + site.SiteTitle
-		in.Description = site.SiteTagline
-		in.Archive = RenderArchive{Title: "Blog", Description: site.SiteTagline}
-		in.Posts = s.renderer.hydrateRenderPosts(ctx, posts)
-		in.MainJSON = archiveSlot.Layout
-
-	case strings.HasPrefix(cleanPath, "/blog/"):
-		slug := strings.TrimPrefix(cleanPath, "/blog/")
-		c, err := s.store.GetContentBySlug(ctx, content.TypePost, slug)
-		if err != nil || c.Status != content.StatusPublished {
-			status = 404
-			s.populate404(ctx, theme.Manifest.Slug, site, &in)
-		} else {
-			singleSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotSinglePost)
-			rp := s.renderer.toRenderPost(ctx, c)
-			bodyHTML, bodyErr := s.renderer.RenderContentBody(ctx, theme, c, site)
-			if bodyErr != nil {
-				return RenderResult{}, bodyErr
-			}
-			rp.BodyHTML = bodyHTML
-			in.Post = &rp
-			in.MainJSON = singleSlot.Layout
-			applySEO(&in, c, site)
-			cacheContentID = c.ID
+	case isArchive:
+		if pageNum == 1 && base != cleanPath {
+			return RenderResult{Status: http.StatusMovedPermanently, RedirectTo: base}, nil
 		}
-
-	case strings.HasPrefix(cleanPath, "/category/"):
-		slug := strings.TrimPrefix(cleanPath, "/category/")
-		posts, term, err := s.store.ListPublishedContentsByTermSlug(ctx, content.TaxonomyCategory, slug, 50)
+		found, err := s.fillArchive(ctx, &in, base, pageNum)
 		if err != nil {
-			status = 404
-			s.populate404(ctx, theme.Manifest.Slug, site, &in)
-		} else {
-			archiveSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotArchive)
-			in.Title = term.Name + " — " + site.SiteTitle
-			in.Description = term.Description
-			in.Archive = RenderArchive{Title: term.Name, Description: term.Description, Taxonomy: content.TaxonomyCategory, Slug: term.Slug}
-			in.Posts = s.renderer.hydrateRenderPosts(ctx, posts)
-			in.MainJSON = archiveSlot.Layout
+			return RenderResult{}, err
 		}
-
-	case strings.HasPrefix(cleanPath, "/tag/"):
-		slug := strings.TrimPrefix(cleanPath, "/tag/")
-		posts, term, err := s.store.ListPublishedContentsByTermSlug(ctx, content.TaxonomyTag, slug, 50)
-		if err != nil {
-			status = 404
+		if !found {
+			status = http.StatusNotFound
 			s.populate404(ctx, theme.Manifest.Slug, site, &in)
-		} else {
-			archiveSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotArchive)
-			in.Title = "#" + term.Name + " — " + site.SiteTitle
-			in.Description = term.Description
-			in.Archive = RenderArchive{Title: "#" + term.Name, Description: term.Description, Taxonomy: content.TaxonomyTag, Slug: term.Slug}
-			in.Posts = s.renderer.hydrateRenderPosts(ctx, posts)
-			in.MainJSON = archiveSlot.Layout
 		}
 
 	default:
-		slug := strings.TrimPrefix(cleanPath, "/")
-		c, err := s.store.GetContentBySlug(ctx, content.TypePage, slug)
-		if err != nil || c.Status != content.StatusPublished {
-			status = 404
+		c, redirectTo, err := permalink.Load(ctx, s.store).Resolve(ctx, s.store, cleanPath)
+		switch {
+		case errors.Is(err, db.ErrNotFound):
+			status = http.StatusNotFound
 			s.populate404(ctx, theme.Manifest.Slug, site, &in)
-		} else {
-			applySEO(&in, c, site)
-			cacheContentID = c.ID
-			if c.EditorMode == content.EditorVisual {
-				in.MainJSON = json.RawMessage(c.LayoutJSON)
-			} else {
-				singleSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotSinglePost)
-				rp := s.renderer.toRenderPost(ctx, c)
-				bodyHTML, bodyErr := s.renderer.RenderContentBody(ctx, theme, c, site)
-				if bodyErr != nil {
-					return RenderResult{}, bodyErr
-				}
-				rp.BodyHTML = bodyHTML
-				in.Post = &rp
-				in.MainJSON = singleSlot.Layout
+		case err != nil:
+			return RenderResult{}, err
+		case redirectTo != "":
+			return RenderResult{Status: http.StatusMovedPermanently, RedirectTo: redirectTo}, nil
+		default:
+			if err := s.fillContent(ctx, &in, c); err != nil {
+				return RenderResult{}, err
 			}
+			cacheContentID = c.ID
 		}
 	}
 
@@ -696,10 +656,7 @@ func (s *Service) RenderContentPreview(ctx context.Context, c db.Content) ([]byt
 		return nil, err
 	}
 
-	cleanPath := "/" + strings.Trim(strings.TrimSpace(c.Slug), "/")
-	if c.Type == content.TypePost {
-		cleanPath = "/blog/" + strings.Trim(strings.TrimSpace(c.Slug), "/")
-	}
+	cleanPath := permalink.Load(ctx, s.store).Path(c)
 	site := s.buildSiteContext(ctx, theme.Manifest.Slug, cleanPath)
 
 	headerSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotHeader)
@@ -714,24 +671,139 @@ func (s *Service) RenderContentPreview(ctx context.Context, c db.Content) ([]byt
 		FooterJSON:  footerSlot.Layout,
 	}
 
-	applySEO(&in, c, site)
+	if err := s.fillContent(ctx, &in, c); err != nil {
+		return nil, err
+	}
 	in.NoIndex = true
 
+	return s.renderer.RenderPage(ctx, in)
+}
+
+// fillContent sets up in to render a single post or page.
+func (s *Service) fillContent(ctx context.Context, in *PageRenderInput, c db.Content) error {
+	applySEO(in, c, in.Site)
 	if c.Type == content.TypePage && c.EditorMode == content.EditorVisual {
 		in.MainJSON = json.RawMessage(c.LayoutJSON)
+		return nil
+	}
+	singleSlot, _ := s.GetTemplate(ctx, in.Theme.Manifest.Slug, SlotSinglePost)
+	rp := s.renderer.toRenderPost(ctx, permalink.Load(ctx, s.store), c)
+	bodyHTML, err := s.renderer.RenderContentBody(ctx, in.Theme, c, in.Site)
+	if err != nil {
+		return err
+	}
+	rp.BodyHTML = bodyHTML
+	in.Post = &rp
+	in.MainJSON = singleSlot.Layout
+	return nil
+}
+
+// staticHomepage returns the published page configured to replace the theme's home template.
+func (s *Service) staticHomepage(ctx context.Context) (db.Content, bool) {
+	if s.settings == nil {
+		return db.Content{}, false
+	}
+	id := s.settings.HomepagePageID(ctx)
+	if id == "" {
+		return db.Content{}, false
+	}
+	page, err := s.store.GetContentByID(ctx, id)
+	if err != nil || page.Type != content.TypePage || page.Status != content.StatusPublished {
+		return db.Content{}, false
+	}
+	return page, true
+}
+
+var archivePath = regexp.MustCompile(`^(/blog|/category/[^/]+|/tag/[^/]+)(?:/page/([0-9]+))?$`)
+
+// ArchivePagePath returns the URL path of a page of the archive at base.
+func ArchivePagePath(base string, page int) string {
+	if page <= 1 {
+		return base
+	}
+	return base + "/page/" + strconv.Itoa(page)
+}
+
+// splitArchivePath splits an archive URL into its base path and page number. An invalid page number is 0.
+func splitArchivePath(cleanPath string) (base string, page int, ok bool) {
+	m := archivePath.FindStringSubmatch(cleanPath)
+	if m == nil {
+		return "", 0, false
+	}
+	if m[2] == "" {
+		return m[1], 1, true
+	}
+	n, err := strconv.Atoi(m[2])
+	if err != nil || n > 1_000_000 || strings.HasPrefix(m[2], "0") {
+		n = 0
+	}
+	return m[1], n, true
+}
+
+// fillArchive sets up in to render one page of a blog, category, or tag archive.
+// It returns false when the term or page does not exist.
+func (s *Service) fillArchive(ctx context.Context, in *PageRenderInput, base string, page int) (bool, error) {
+	if page < 1 {
+		return false, nil
+	}
+	perPage := settings.DefaultPostsPerPage
+	if s.settings != nil {
+		perPage = s.settings.PostsPerPage(ctx)
+	}
+	offset := (page - 1) * perPage
+
+	var (
+		posts   []db.Content
+		archive RenderArchive
+		title   string
+		err     error
+	)
+	// One extra row tells whether an older page exists.
+	if base == "/blog" {
+		posts, err = s.store.ListPublishedPosts(ctx, perPage+1, offset)
+		title = "Blog"
+		archive = RenderArchive{Title: title, Description: in.Site.SiteTagline}
 	} else {
-		singleSlot, _ := s.GetTemplate(ctx, theme.Manifest.Slug, SlotSinglePost)
-		rp := s.renderer.toRenderPost(ctx, c)
-		bodyHTML, bodyErr := s.renderer.RenderContentBody(ctx, theme, c, site)
-		if bodyErr != nil {
-			return nil, bodyErr
+		taxonomy, slug, _ := strings.Cut(base[1:], "/")
+		var term db.Term
+		posts, term, err = s.store.ListPublishedContentsByTermSlug(ctx, taxonomy, slug, perPage+1, offset)
+		title = term.Name
+		if taxonomy == content.TaxonomyTag {
+			title = "#" + term.Name
 		}
-		rp.BodyHTML = bodyHTML
-		in.Post = &rp
-		in.MainJSON = singleSlot.Layout
+		archive = RenderArchive{Title: title, Description: term.Description, Taxonomy: taxonomy, Slug: term.Slug}
+	}
+	if errors.Is(err, db.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if page > 1 && len(posts) == 0 {
+		return false, nil
+	}
+	if len(posts) > perPage {
+		posts = posts[:perPage]
+		archive.OlderURL = ArchivePagePath(base, page+1)
+	}
+	if page > 1 {
+		archive.NewerURL = ArchivePagePath(base, page-1)
+		title += " — Page " + strconv.Itoa(page)
 	}
 
-	return s.renderer.RenderPage(ctx, in)
+	archiveSlot, _ := s.GetTemplate(ctx, in.Theme.Manifest.Slug, SlotArchive)
+	in.Title = title + " — " + in.Site.SiteTitle
+	in.Description = archive.Description
+	in.Archive = archive
+	in.Posts = s.renderer.hydrateRenderPosts(ctx, posts)
+	in.MainJSON = archiveSlot.Layout
+	return true, nil
+}
+
+// ServesContent reports whether urlPath is the current address of a published post or page.
+func (s *Service) ServesContent(ctx context.Context, urlPath string) bool {
+	_, redirectTo, err := permalink.Load(ctx, s.store).Resolve(ctx, s.store, urlPath)
+	return err == nil && redirectTo == ""
 }
 
 func (s *Service) populate404(ctx context.Context, themeSlug string, site SiteContext, in *PageRenderInput) {

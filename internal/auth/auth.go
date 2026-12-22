@@ -33,6 +33,11 @@ const (
 	// AuthMethodBearer indicates personal API token authentication.
 	AuthMethodBearer = "bearer"
 
+	// ScopeRead allows an API token to make read-only requests.
+	ScopeRead = "read"
+	// ScopeWrite allows an API token to make changes.
+	ScopeWrite = "write"
+
 	apiTokenPrefix = "zb_"
 )
 
@@ -58,6 +63,8 @@ type Principal struct {
 	SessionID  string
 	CSRFToken  string
 	AuthMethod string
+	// Scopes lists what a bearer token may do; it is unused for cookie sessions, which have full access.
+	Scopes []string
 }
 
 // SessionView is the safe representation of an active session.
@@ -136,6 +143,15 @@ type TOTPSetupResult struct {
 	ProvisioningURI string `json:"provisioning_uri"`
 }
 
+// Policy supplies site-configurable access rules. It is implemented by the settings service, which
+// depends on this package and therefore cannot be imported here.
+type Policy interface {
+	// SessionLifetime returns the configured session lifetime, or false to use the server default.
+	SessionLifetime(ctx context.Context) (time.Duration, bool)
+	// RequireAdminTOTP reports whether administrators must have two-factor authentication enabled.
+	RequireAdminTOTP(ctx context.Context) (bool, error)
+}
+
 // ServiceOptions configures the auth Service.
 type ServiceOptions struct {
 	Store         db.Store
@@ -152,6 +168,7 @@ type Service struct {
 	limiter       *RateLimiter
 	sessionTTL    time.Duration
 	secureCookies bool
+	policy        Policy
 }
 
 // NewService constructs an auth Service with safe defaults.
@@ -187,9 +204,30 @@ func NewService(opts ServiceOptions) (*Service, error) {
 	}, nil
 }
 
-// SessionTTL returns the configured session lifetime.
-func (s *Service) SessionTTL() time.Duration {
+// SetPolicy attaches the site access policy. It must be called before the service handles requests.
+func (s *Service) SetPolicy(p Policy) {
+	s.policy = p
+}
+
+func (s *Service) sessionLifetime(ctx context.Context) time.Duration {
+	if s.policy != nil {
+		if ttl, ok := s.policy.SessionLifetime(ctx); ok && ttl > 0 {
+			return ttl
+		}
+	}
 	return s.sessionTTL
+}
+
+// TOTPSetupRequired reports whether user must enroll in two-factor authentication before using the site.
+func (s *Service) TOTPSetupRequired(ctx context.Context, user UserView) (bool, error) {
+	if s.policy == nil || user.Role != RoleAdmin || user.TOTPEnabled {
+		return false, nil
+	}
+	required, err := s.policy.RequireAdminTOTP(ctx)
+	if err != nil {
+		return false, fmt.Errorf("checking two-factor policy: %w", err)
+	}
+	return required, nil
 }
 
 // SecureCookies reports whether cookies must always carry the Secure attribute.
@@ -409,9 +447,15 @@ func (s *Service) AuthenticateBearer(ctx context.Context, rawToken string) (Prin
 
 	_ = s.store.TouchAPIToken(ctx, tok.ID, now)
 
+	var scopes []string
+	if err := json.Unmarshal([]byte(tok.ScopesJSON), &scopes); err != nil {
+		return Principal{}, fmt.Errorf("decoding api token scopes: %w", err)
+	}
+
 	return Principal{
 		User:       toUserView(user),
 		AuthMethod: AuthMethodBearer,
+		Scopes:     scopes,
 	}, nil
 }
 
@@ -534,6 +578,13 @@ func (s *Service) DisableTOTP(ctx context.Context, actor *Principal, password, i
 	if err != nil || !ok {
 		return ErrInvalidCredentials
 	}
+	withoutTOTP := toUserView(user)
+	withoutTOTP.TOTPEnabled = false
+	if required, err := s.TOTPSetupRequired(ctx, withoutTOTP); err != nil {
+		return err
+	} else if required {
+		return fmt.Errorf("two-factor authentication is required for administrators: %w", ErrValidation)
+	}
 	if err := s.store.UpdateUserTOTP(ctx, user.ID, "", false, time.Now().UTC()); err != nil {
 		return fmt.Errorf("disabling TOTP: %w", err)
 	}
@@ -610,7 +661,12 @@ func (s *Service) CreateAPIToken(ctx context.Context, actor *Principal, name str
 		return CreateAPITokenResult{}, fmt.Errorf("token name must be between 1 and 80 characters: %w", ErrValidation)
 	}
 	if len(scopes) == 0 {
-		scopes = []string{"read", "write"}
+		scopes = []string{ScopeRead, ScopeWrite}
+	}
+	for _, scope := range scopes {
+		if scope != ScopeRead && scope != ScopeWrite {
+			return CreateAPITokenResult{}, fmt.Errorf("unknown token scope %q (allowed: %s, %s): %w", scope, ScopeRead, ScopeWrite, ErrValidation)
+		}
 	}
 	scopesBytes, err := json.Marshal(scopes)
 	if err != nil {
@@ -802,7 +858,7 @@ func (s *Service) createSessionForUser(ctx context.Context, user db.User, ip, us
 	}
 
 	now := time.Now().UTC()
-	expiresAt := now.Add(s.sessionTTL)
+	expiresAt := now.Add(s.sessionLifetime(ctx))
 	if len(userAgent) > 256 {
 		userAgent = userAgent[:256]
 	}

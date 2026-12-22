@@ -124,6 +124,8 @@ type Store interface {
 	DeleteContent(ctx context.Context, id string) error
 	PublishDueScheduledContents(ctx context.Context, now time.Time) (int, error)
 	ListPublishedContents(ctx context.Context, contentType string, limit int) ([]Content, error)
+	ListPublishedPosts(ctx context.Context, limit, offset int) ([]Content, error)
+	FindSharedSlug(ctx context.Context) (string, error)
 	ListContentTermIDs(ctx context.Context, contentID string) ([]string, error)
 	ListContentTermIDsBatch(ctx context.Context, contentIDs []string) (map[string][]string, error)
 
@@ -178,7 +180,7 @@ type Store interface {
 	DeleteTemplateBySlot(ctx context.Context, themeSlug, slot string) error
 	UpdateContentHTMLCache(ctx context.Context, id, htmlCache string) error
 	ClearAllContentHTMLCache(ctx context.Context) error
-	ListPublishedContentsByTermSlug(ctx context.Context, taxonomy, termSlug string, limit int) ([]Content, Term, error)
+	ListPublishedContentsByTermSlug(ctx context.Context, taxonomy, termSlug string, limit, offset int) ([]Content, Term, error)
 
 	// Audit Logs (filtered)
 	ListAuditLogsFiltered(ctx context.Context, filter AuditLogFilter) ([]AuditLog, int, error)

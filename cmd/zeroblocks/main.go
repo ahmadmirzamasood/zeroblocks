@@ -104,8 +104,9 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	}
 
 	settingsSvc, err := settings.NewServiceWithOptions(settings.ServiceOptions{
-		Store:     store,
-		SecretBox: secretBox,
+		Store:            store,
+		SecretBox:        secretBox,
+		DisableTurnstile: cfg.DisableTurnstile,
 	})
 	if err != nil {
 		logger.Error("failed to initialize settings service", "error", err)

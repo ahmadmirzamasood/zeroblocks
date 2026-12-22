@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -112,6 +113,44 @@ func RequireAuthMiddleware(next http.Handler) http.Handler {
 		if _, ok := PrincipalFromContext(r.Context()); !ok {
 			writeAuthError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
 			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireScopeMiddleware limits bearer tokens to their granted scopes: "read" for safe methods and
+// "write" for everything else. Cookie sessions are not scoped.
+func RequireScopeMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p, ok := PrincipalFromContext(r.Context()); ok && p.AuthMethod == AuthMethodBearer {
+			needed := ScopeWrite
+			switch r.Method {
+			case http.MethodGet, http.MethodHead, http.MethodOptions:
+				needed = ScopeRead
+			}
+			if !slices.Contains(p.Scopes, needed) {
+				writeAuthError(w, http.StatusForbidden, "insufficient_scope", "this API token does not have the \""+needed+"\" scope")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireTOTPEnrollmentMiddleware blocks administrators who still have to set up two-factor
+// authentication under the site policy. Routes needed to enroll must be registered outside of it.
+func (s *Service) RequireTOTPEnrollmentMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if p, ok := PrincipalFromContext(r.Context()); ok {
+			required, err := s.TOTPSetupRequired(r.Context(), p.User)
+			if err != nil {
+				writeAuthError(w, http.StatusInternalServerError, "internal_error", "an unexpected error occurred")
+				return
+			}
+			if required {
+				writeAuthError(w, http.StatusForbidden, "totp_setup_required", "administrators must set up two-factor authentication before continuing")
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

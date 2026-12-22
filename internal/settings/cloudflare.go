@@ -205,7 +205,7 @@ func (s *Service) VerifyCaptcha(ctx context.Context, token, remoteIP string) err
 		return s.captcha.Verify(ctx, token, remoteIP)
 	}
 	cf := s.GetCloudflareConfig(ctx)
-	if !cf.Enabled || cf.TurnstileSiteKey == "" || cf.TurnstileSecret == "" {
+	if !s.turnstileActive(cf) {
 		return nil
 	}
 	verifier := &CloudflareTurnstile{

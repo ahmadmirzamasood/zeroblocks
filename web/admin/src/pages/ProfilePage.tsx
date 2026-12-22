@@ -20,9 +20,15 @@ import {
 interface ProfilePageProps {
   user: UserView;
   onUserUpdated: (user: UserView) => void;
+  /** Show only two-factor enrollment, which site policy requires first. */
+  totpSetupRequired?: boolean;
 }
 
-export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
+export function ProfilePage({
+  user,
+  onUserUpdated,
+  totpSetupRequired = false,
+}: ProfilePageProps) {
   const [displayName, setDisplayName] = useState(user.display_name);
   const [bio, setBio] = useState(user.bio);
   const [website, setWebsite] = useState(user.social?.website ?? '');
@@ -43,6 +49,7 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [tokens, setTokens] = useState<APITokenView[]>([]);
   const [tokenName, setTokenName] = useState('');
+  const [tokenAccess, setTokenAccess] = useState<'read' | 'write'>('read');
   const [createdTokenPlaintext, setCreatedTokenPlaintext] = useState('');
   const [tokenErr, setTokenErr] = useState('');
 
@@ -144,7 +151,10 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
     setTokenErr('');
     setCreatedTokenPlaintext('');
     try {
-      const res = await createAPIToken(tokenName.trim(), ['read', 'write']);
+      const res = await createAPIToken(
+        tokenName.trim(),
+        tokenAccess === 'write' ? ['read', 'write'] : ['read'],
+      );
       setTokenName('');
       setCreatedTokenPlaintext(res.plaintext);
       setTokens((prev) => [res.token, ...prev]);
@@ -170,6 +180,18 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
         </p>
       </div>
 
+      {totpSetupRequired && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+        >
+          This site requires two-factor authentication for administrators. Set it up
+          below to continue.
+        </div>
+      )}
+
+      {!totpSetupRequired && (
+        <>
       {/* Profile Info */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="text-base font-semibold text-slate-900">Public Profile</h2>
@@ -267,6 +289,9 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
         </form>
       </section>
 
+        </>
+      )}
+
       {/* TOTP 2FA */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6">
         <div className="flex items-center justify-between">
@@ -353,6 +378,8 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
         )}
       </section>
 
+      {!totpSetupRequired && (
+        <>
       {/* Active Sessions */}
       <section className="rounded-2xl border border-slate-200 bg-white p-6">
         <h2 className="text-base font-semibold text-slate-900">Active Sessions</h2>
@@ -414,6 +441,15 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
             onChange={(e) => setTokenName(e.target.value)}
             className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
           />
+          <select
+            aria-label="Token access"
+            value={tokenAccess}
+            onChange={(e) => setTokenAccess(e.target.value as 'read' | 'write')}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+          >
+            <option value="read">Read only</option>
+            <option value="write">Read and write</option>
+          </select>
           <button
             type="submit"
             className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
@@ -447,7 +483,8 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
                 <div>
                   <div className="font-medium text-slate-900">{tok.name}</div>
                   <div className="font-mono text-xs text-slate-500">
-                    {tok.token_prefix}… • Created{' '}
+                    {tok.token_prefix}… •{' '}
+                    {tok.scopes.includes('write') ? 'Read and write' : 'Read only'} • Created{' '}
                     {new Date(tok.created_at).toLocaleDateString()}
                     {tok.last_used_at
                       ? ` • Last used ${new Date(tok.last_used_at).toLocaleString()}`
@@ -466,6 +503,8 @@ export function ProfilePage({ user, onUserUpdated }: ProfilePageProps) {
           )}
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

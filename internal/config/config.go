@@ -32,6 +32,8 @@ type Config struct {
 	TrustedProxies []string
 	CORSOrigins    []string
 	SessionTTL     time.Duration
+	// DisableTurnstile skips the login challenge, so a site locked out by wrong Turnstile keys can be recovered.
+	DisableTurnstile bool
 }
 
 // Load resolves configuration from environment variables with safe defaults.
@@ -75,6 +77,8 @@ func Load() Config {
 		TrustedProxies: trustedProxies,
 		CORSOrigins:    corsOrigins,
 		SessionTTL:     DefaultSessionTTL,
+
+		DisableTurnstile: parseBool(os.Getenv("ZEROBLOCKS_DISABLE_TURNSTILE")),
 	}
 }
 
